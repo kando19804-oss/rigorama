@@ -31,8 +31,12 @@ const RISE = 30 * 2 ** 20
 /** 続けて増えた区切りの数と、合わせて増えた量が、どちらもこれ以上なら知らせる。 */
 const RISING_SPANS = 3
 const GROWN = 300 * 2 ** 20
-/** いちばん多いときから、これだけ増えることがSPANの間なければ、止まったと見なす。 */
+/**
+ * これだけ増えることがSPANの間なければ、止まったと見なす。
+ * 一瞬の山や谷に惑わされないように、直近のRECENT回のいちばん少ない値で比べる。
+ */
 const STEP = 5 * 2 ** 20
+const RECENT = 20
 
 interface CpuLog {
   name: string
@@ -85,7 +89,8 @@ interface MemoryLog {
   readings: number
   /** 続けて増えた区切りの数。 */
   rising: number
-  /** 増え始めてからの、いちばん多いメモリと、それを超えてからの回数。 */
+  recent: number[]
+  /** 増え始めてから届いた高さと、それを超えてからの回数。 */
   peak: number
   sincePeak: number
 }
@@ -107,13 +112,16 @@ export class MemoryWatch {
     for (const { id, memory } of processes) {
       const log = before.get(id) ?? {
         ...{ base: memory, before: null, low: Infinity, readings: 0, rising: 0 },
-        ...{ peak: memory, sincePeak: 0 }
+        ...{ recent: [], peak: memory, sincePeak: 0 }
       }
       this.logs.set(id, log)
       log.low = Math.min(log.low, memory)
+      log.recent.push(memory)
+      if (log.recent.length > RECENT) log.recent.shift()
+      const floor = Math.min(...log.recent)
       log.sincePeak++
-      if (memory >= log.peak + STEP) {
-        log.peak = memory
+      if (floor >= log.peak + STEP) {
+        log.peak = floor
         log.sincePeak = 0
       }
       if (++log.readings >= SPAN) {
@@ -121,7 +129,7 @@ export class MemoryWatch {
         log.rising = isRising ? log.rising + 1 : 0
         if (!isRising) {
           log.base = log.low
-          log.peak = memory // 前の増え方と比べない
+          log.peak = floor // 前の増え方と比べない
         }
         log.before = log.low
         log.low = Infinity

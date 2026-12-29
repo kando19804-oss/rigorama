@@ -381,7 +381,17 @@ describe('メモリの見張り', () => {
       log.update([process(1, 'a', { memory: (200 + Math.min(s, stop) * 5) * MB })]).has(1)
     )
     expect(told[stop]).toBe(true)
-    expect(told.lastIndexOf(true) - stop).toBeLessThanOrEqual(61)
+    expect(told.lastIndexOf(true) - stop).toBeLessThanOrEqual(80)
+  })
+
+  it.each<[string, (s: number) => number]>([
+    ['途中に高い山が1つある', (s) => 200 + s * 2 + (s >= 270 && s < 273 ? 1500 : 0)],
+    ['ときどき高い山がある', (s) => 200 + s * 2 + (s % 200 < 2 ? 600 : 0)],
+    ['ためては片付けるのをくり返す', (s) => 200 + s * 1.5 + ((s % 20) / 20) * (50 + ((Math.floor(s / 20) * 137) % 350))]
+  ])('増え続けている間は、点いたり消えたりしない(%s)', (_, memory) => {
+    const { from, times } = watch(1800, memory)
+    expect(from).not.toBeNull()
+    expect(times).toBe(1800 - from!)
   })
 
   it('大きく使った後に減ってから、また増え続けても知らせる', () => {

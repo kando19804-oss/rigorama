@@ -629,6 +629,8 @@ footer {
   width: 290px;
   max-height: calc(100vh - 170px);
   overflow: auto;
+  /* 行が並び替わるたびに、読んでいる場所がずれていかないようにする */
+  overflow-anchor: none;
   padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: 6px;

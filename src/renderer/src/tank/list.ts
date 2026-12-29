@@ -105,6 +105,8 @@ export class AppList {
   reading = false
   /** 行を押している途中か。このときに行を動かすと、押したことにならない。 */
   private pressed = false
+  /** 行を入れ替えている途中か。このときの焦点の動きは、利用者が動かしたものではない。 */
+  private arranging = false
 
   constructor(
     narrow: MediaQueryList,
@@ -118,6 +120,8 @@ export class AppList {
     this.panel.addEventListener('pointerleave', () => (this.reading = false))
     this.panel.addEventListener('pointerdown', () => (this.pressed = true))
     for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, () => (this.pressed = false))
+    // 離した知らせが届かなくても、並びが止まったままにならないようにする
+    addEventListener('pointermove', ({ buttons }) => buttons || (this.pressed = false), { passive: true })
     for (const details of [this.panel, this.back]) details.addEventListener('toggle', () => this.render())
     for (const order of ['cpu', 'memory'] as const) {
       this.orderButtons[order].addEventListener('click', () => {
@@ -145,7 +149,7 @@ export class AppList {
     this.rows.clear()
     for (const part of this.parts) this.clear(part)
     this.back.open = false
-    this.reading = false
+    this.reading = this.pressed = false
   }
 
   /** worriesには、出しきれないものも含める。 */
@@ -188,20 +192,23 @@ export class AppList {
       if (!this.pressed || !part.keys.length) this.arrange(part, sortApps(own, this.order))
       for (const app of own) this.write(app)
     }
-    for (const key of this.rows.keys()) if (!this.apps.has(key)) this.rows.delete(key)
+    // 押している間は、終わったアプリの行もまだ画面に残っている
+    if (!this.pressed) for (const key of this.rows.keys()) if (!this.apps.has(key)) this.rows.delete(key)
   }
 
-  /** 読んでいる間も、いつも選んだ順にする。動いた行だけを入れ替え、焦点は同じアプリに残す。 */
+  /** 読んでいる間も、いつも選んだ順にする。焦点は同じアプリに残す。 */
   private arrange(part: Part, sorted: readonly App[]): void {
     const keys = sorted.map((app) => app.key)
     if (keys.length === part.keys.length && keys.every((key, i) => key === part.keys[i])) return
     const focused = document.activeElement
+    this.arranging = true
     sorted.forEach((app, i) => {
       const { button } = this.rowOf(app)
       if (part.rows.children[i] !== button) part.rows.insertBefore(button, part.rows.children[i] ?? null)
     })
     while (part.rows.children.length > sorted.length) part.rows.lastElementChild!.remove()
     if (focused instanceof HTMLElement && part.rows.contains(focused)) focused.focus({ preventScroll: true })
+    this.arranging = false
     part.keys = keys
   }
 
@@ -243,9 +250,12 @@ export class AppList {
 
   private watch(button: HTMLButtonElement, key: string): void {
     button.addEventListener('pointerenter', () => this.hooks.onHover(key))
+    button.addEventListener('pointerleave', () => this.hooks.onHover(null))
     // マウスで欄を閉じて、焦点が戻っただけのときは、目立たせない
-    button.addEventListener('focus', () => button.matches(':focus-visible') && this.hooks.onHover(key))
-    for (const type of ['pointerleave', 'blur']) button.addEventListener(type, () => this.hooks.onHover(null))
+    button.addEventListener('focus', () => {
+      if (!this.arranging && button.matches(':focus-visible')) this.hooks.onHover(key)
+    })
+    button.addEventListener('blur', () => this.arranging || this.hooks.onHover(null))
   }
 
   private showOrder(): void {
