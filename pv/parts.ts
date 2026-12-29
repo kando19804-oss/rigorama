@@ -89,7 +89,7 @@ export function drawShade(g: G): void {
 export const LOGO = { x: WIDTH / 2, y: 214, size: 214 }
 
 /** 終わり。アイコンが開いて、名前が出る。 */
-export function drawEnding(g: G, t: number): void {
+export function drawEnding(g: G, t: number, note = 'Windowsアプリ'): void {
   const since = t - LOGO_AT
   const glow = g.createRadialGradient(LOGO.x, LOGO.y + 60, 0, LOGO.x, LOGO.y + 60, 760)
   glow.addColorStop(0, '#12353f')
@@ -128,7 +128,7 @@ export function drawEnding(g: G, t: number): void {
   g.fillText('PCと家を、見える化。', LOGO.x, 602 + (1 - sub) * 14)
   g.fillStyle = DIM
   g.font = `400 22px ${FONT}`
-  g.fillText('Windowsアプリ', LOGO.x, 644 + (1 - sub) * 14)
+  g.fillText(note, LOGO.x, 644 + (1 - sub) * 14)
   g.globalAlpha = 1
 }
 
@@ -191,6 +191,33 @@ function drawName(g: G, t: number): void {
     g.fillStyle = flash
     g.fillRect(0, 0, WIDTH, HEIGHT)
   }
+}
+
+/** 矢印。先が(x, y)に来る。 */
+export function drawArrow(g: G, x: number, y: number, size: number, alpha: number): void {
+  g.save()
+  g.globalAlpha = clamp(alpha)
+  g.translate(x, y)
+  g.scale(size, size)
+  g.beginPath()
+  g.moveTo(0, 0)
+  g.lineTo(0, 21)
+  g.lineTo(5, 16.6)
+  g.lineTo(8.6, 24.6)
+  g.lineTo(12.4, 23)
+  g.lineTo(8.9, 15.2)
+  g.lineTo(15.4, 14.8)
+  g.closePath()
+  g.shadowColor = 'rgba(0,0,0,.6)'
+  g.shadowBlur = 8
+  g.fillStyle = '#ffffff'
+  g.fill()
+  g.shadowColor = 'transparent'
+  g.strokeStyle = '#07151a'
+  g.lineWidth = 1.4
+  g.lineJoin = 'round'
+  g.stroke()
+  g.restore()
 }
 
 let grains: HTMLCanvasElement[] | undefined

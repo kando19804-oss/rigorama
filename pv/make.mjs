@@ -1,13 +1,14 @@
-// PVを作る。使い方: node pv/make.mjs(1本目。pv/out/rigorama-pv.mp4) か node pv/make.mjs howto(使い方。pv/out/rigorama-howto.mp4)
+// PVを作る。使い方: node pv/make.mjs(1本目。pv/out/rigorama-pv.mp4) か node pv/make.mjs howto(使い方。pv/out/rigorama-howto.mp4)か node pv/make.mjs city(ディスクの街。pv/out/rigorama-city.mp4)
 import { execFileSync, spawn } from 'node:child_process'
 import { rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { FPS, SECONDS } from './clock.ts'
 
+const SOUNDS = { pv: 'sound.ts', howto: 'howto-sound.ts', city: 'city-sound.ts' }
 const movie = process.argv[2] ?? 'pv'
-if (!['pv', 'howto'].includes(movie)) throw new Error(`知らないPV: ${movie}`)
-const sound = movie === 'howto' ? 'howto-sound.ts' : 'sound.ts'
+if (!Object.hasOwn(SOUNDS, movie)) throw new Error(`知らないPV: ${movie}`)
+const sound = SOUNDS[movie]
 const here = import.meta.dirname
 const out = join(here, 'out')
 const electron = createRequire(import.meta.url)('electron')

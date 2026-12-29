@@ -2,6 +2,7 @@
 import '@fontsource/ibm-plex-sans-jp/400.css'
 import '@fontsource/ibm-plex-sans-jp/600.css'
 import '@fontsource/ibm-plex-sans-jp/700.css'
+import { CityFilm } from './city'
 import { FPS, SECONDS } from './clock'
 import { Film } from './film'
 import { HowTo } from './howto'
@@ -13,6 +14,7 @@ const { ipcRenderer } = load('electron')
 const { spawn } = load('node:child_process')
 const { writeFileSync, mkdirSync } = load('node:fs')
 
+const MOVIES: Record<string, { create(canvas: HTMLCanvasElement): Promise<Movie> }> = { pv: Film, howto: HowTo, city: CityFilm }
 const option = (name: string): string | undefined =>
   process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 
@@ -20,7 +22,7 @@ async function run(): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.width = WIDTH * RATIO
   canvas.height = HEIGHT * RATIO
-  const film: Movie = await (option('movie') === 'howto' ? HowTo : Film).create(canvas)
+  const film: Movie = await (MOVIES[option('movie') ?? 'pv'] ?? Film).create(canvas)
   const out = option('out')!
   const stills = option('stills')
 

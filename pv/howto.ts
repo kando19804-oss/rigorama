@@ -39,6 +39,7 @@ import {
 import {
   along,
   DIM,
+  drawArrow,
   drawEnding,
   drawGrain,
   drawIcon,
@@ -824,31 +825,4 @@ function fit(g: G, text: string, width: number): string {
   let short = text
   while (short && g.measureText(`${short}…`).width > width) short = short.slice(0, -1)
   return `${short}…`
-}
-
-/** 矢印。先が(x, y)に来る。 */
-function drawArrow(g: G, x: number, y: number, size: number, alpha: number): void {
-  g.save()
-  g.globalAlpha = clamp(alpha)
-  g.translate(x, y)
-  g.scale(size, size)
-  g.beginPath()
-  g.moveTo(0, 0)
-  g.lineTo(0, 21)
-  g.lineTo(5, 16.6)
-  g.lineTo(8.6, 24.6)
-  g.lineTo(12.4, 23)
-  g.lineTo(8.9, 15.2)
-  g.lineTo(15.4, 14.8)
-  g.closePath()
-  g.shadowColor = 'rgba(0,0,0,.6)'
-  g.shadowBlur = 8
-  g.fillStyle = '#ffffff'
-  g.fill()
-  g.shadowColor = 'transparent'
-  g.strokeStyle = '#07151a'
-  g.lineWidth = 1.4
-  g.lineJoin = 'round'
-  g.stroke()
-  g.restore()
 }
