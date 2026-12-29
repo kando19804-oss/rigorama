@@ -1,5 +1,5 @@
 import type { Dirent, Stats, BigIntStats } from 'node:fs'
-import { lstat, readdir, stat } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
 import { openListing } from './listing'
 import type { Inspected, WalkIo } from './walk'
 
@@ -18,6 +18,7 @@ export function openWalkIo(): WalkIo {
       const f = await lstat(path, { bigint: true })
       return {
         kind: kindOf(f),
+        volume: f.dev,
         id: f.ino,
         links: Number(f.nlink),
         size: Number(f.size),
@@ -25,7 +26,7 @@ export function openWalkIo(): WalkIo {
         newest: Math.max(Number(f.mtimeMs), Number(f.birthtimeMs))
       }
     },
-    follow: async (path) => (await stat(path, { bigint: true })).ino,
+    realPath: (path) => realpath(path),
     listedSize
   }
 }

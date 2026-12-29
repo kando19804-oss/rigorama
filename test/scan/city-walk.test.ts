@@ -6,7 +6,7 @@ const MB = 2 ** 20
 const CLUSTER = 4096
 
 type Fake =
-  | { files: Record<string, Fake>; error?: string; asLink?: boolean; elsewhere?: boolean }
+  | { files: Record<string, Fake>; error?: string; asLink?: boolean; volume?: bigint; realPath?: string }
   | (Partial<Inspected> & { size: number; asLink?: boolean; gone?: boolean; closed?: number })
   | 'link'
 
@@ -39,16 +39,16 @@ function fakeDrive(root: Fake): { io: WalkIo; listed: string[] } {
     },
     async inspect(path) {
       const f = find(path)
-      const none = { id: 0n, links: 1, size: 0, allocated: 0, newest: 0 }
+      const none = { volume: 1n, id: 0n, links: 1, size: 0, allocated: 0, newest: 0 }
       if (f === 'link') return { ...none, kind: 'link' }
-      if (isFolder(f)) return { ...none, kind: 'folder' }
+      if (isFolder(f)) return { ...none, kind: 'folder', volume: f.volume ?? 1n }
       if (f.gone) throw refusal('ENOENT')
       if (f.closed !== undefined) throw refusal('EPERM')
-      return { kind: 'file', id: nextId++, links: 1, allocated: f.size, newest: 0, ...f }
+      return { kind: 'file', volume: 1n, id: nextId++, links: 1, allocated: f.size, newest: 0, ...f }
     },
-    async follow(path) {
+    async realPath(path) {
       const f = find(path)
-      return isFolder(f) && f.elsewhere ? 1n : 0n
+      return (isFolder(f) && f.realPath) || path.toUpperCase()
     },
     listedSize(path) {
       const f = find(path)
@@ -113,6 +113,23 @@ describe('ドライブの走査', () => {
     ])
   })
 
+  it('途中でドライブごと抜かれたら、残りのフォルダーに読めない印を付けない', async () => {
+    const drive = { files: { A: { files: { a: { files: {}, error: 'UNKNOWN' } } } } }
+    const { io } = fakeDrive(drive)
+    let pulled = false
+    const watched: WalkIo = {
+      ...io,
+      list: (path) => {
+        pulled = path !== 'X:\\'
+        return io.list(path)
+      },
+      inspect: (path) => (pulled ? Promise.reject(refusal('UNKNOWN')) : io.inspect(path))
+    }
+    const tally = new CityTally(1000 * MB)
+    await walk('X:\\', CLUSTER, tally, watched)
+    expect(tally.read().buildings).toEqual([])
+  })
+
   it('一覧にする前に消えたフォルダーは、読めない印を付けない', async () => {
     const { blocks, buildings } = await count({ A: { files: {}, error: 'ENOENT' } })
     expect(blocks.map((b) => b.locked)).toEqual([false])
@@ -139,13 +156,14 @@ describe('ドライブの走査', () => {
     expect(listed).toEqual(['X:\\', 'X:\\Users', 'X:\\Users\\OneDrive'])
   })
 
-  it('ドライブをつないだフォルダーには、同じドライブでも入らない', async () => {
+  it('ドライブをつないだフォルダーには入らない。別のドライブでも、同じドライブでも', async () => {
     const { size, listed } = await count({
-      Mount: { asLink: true, elsewhere: true, files: { f: { size: 50 * MB } } },
+      Other: { asLink: true, volume: 2n, files: { f: { size: 50 * MB } } },
+      Same: { asLink: true, realPath: 'X:\\', files: { f: { size: 50 * MB } } },
       A: { files: { f: { size: MB } } }
     })
     expect(size).toBe(MB)
-    expect(listed).not.toContain('X:\\Mount')
+    expect(listed).toEqual(['X:\\', 'X:\\A'])
   })
 
   it('ハードリンクは1回だけ数える。番号が近い別のファイルとは取り違えない', async () => {
@@ -210,7 +228,7 @@ describe('ドライブの走査', () => {
     const watched: WalkIo = {
       ...io,
       async inspect(path) {
-        if (!tally.read().blocks.length) early++
+        if (path !== 'X:\\' && !tally.read().blocks.length) early++
         await new Promise((resolve) => setImmediate(resolve))
         return io.inspect(path)
       }

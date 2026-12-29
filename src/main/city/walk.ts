@@ -13,14 +13,16 @@ export interface WalkIo {
   list(path: string): Promise<{ name: string; kind: 'file' | 'folder' | 'link' }[]>
   /** リンクはたどらず、リンクそのものを調べる。 */
   inspect(path: string): Promise<Inspected>
-  /** たどった先の、ドライブの中での番号。 */
-  follow(path: string): Promise<bigint>
+  /** たどった先の、本当の場所。 */
+  realPath(path: string): Promise<string>
   /** 開けないファイルの大きさを、フォルダーの一覧から読む。分からなければnull。 */
   listedSize(path: string): number | null
 }
 
 export interface Inspected {
   kind: 'file' | 'folder' | 'link'
+  /** どのドライブにあるか。 */
+  volume: bigint
   /** ドライブの中での番号。ふつうの数値では桁が足りず、別のファイルが同じ番号になる。 */
   id: bigint
   /** 同じファイルが、いくつの場所にあるか。 */
@@ -47,8 +49,12 @@ const FILES_AT_ONCE = 256
 const UNREADABLE_NAME = '(表示できない名前)'
 
 const codeOf = (error: unknown): unknown => (error as NodeJS.ErrnoException | null)?.code
-/** 調べている間に消えた。そのほかの失敗は、許可がないか、傷んでいて読めない。 */
+/** 調べている間に消えた。 */
 const isGone = (error: unknown): boolean => ['ENOENT', 'ENOTDIR'].includes(String(codeOf(error)))
+/** 許可がないか、ほかのプログラムが閉め切っている。 */
+const isRefused = (error: unknown): boolean =>
+  ['EPERM', 'EACCES', 'EBUSY'].includes(String(codeOf(error)))
+const isSamePath = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 
 /** 使っている量。最小単位に切り上げた大きさより多ければ、でたらめな値と見なす。 */
 export const usedSize = (size: number, allocated: number, cluster: number): number =>
@@ -57,6 +63,7 @@ export const usedSize = (size: number, allocated: number, cluster: number): numb
 /** ドライブを、浅いフォルダーから順に調べて集計する。読めないものや、途中で消えたものがあっても続ける。 */
 export async function walk(root: string, cluster: number, tally: CityTally, io: WalkIo): Promise<void> {
   const seen = new Set<bigint>()
+  const { volume } = await io.inspect(root)
   let queue: Job[] = [{ path: root, folder: null }]
   let next = 0
   /** まだ中を一覧にしていない、最上位のフォルダーの数。 */
@@ -70,18 +77,29 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
     if (opened || unlisted > 0) return
     opened = true
     tally.open()
-    queue.push(...later)
+    for (const job of later) queue.push(job)
   }
 
   /**
-   * 一覧でリンクと出たものの正体。OneDriveのフォルダーは、たどっても自分自身に着く。
-   * 別の場所に着くもの(ドライブをフォルダーにつないだ場所など)は、二重に数えないように飛ばす。
+   * 一覧でリンクと出たものの正体。リンクならnull。OneDriveのフォルダーは、本当の場所も同じになる。
+   * ドライブをフォルダーにつないだ場所は、ふつうのフォルダーに見えるが、本当の場所が違う。
+   * 別のドライブの分や、同じ場所を二重に数えないように飛ばす。
    */
-  const resolve = async (path: string): Promise<Inspected | null> => {
-    const found = await io.inspect(path).catch(() => null)
-    if (!found || found.kind === 'link') return null
-    if (found.kind === 'folder' && (await io.follow(path).catch(() => null)) !== found.id) return null
-    return found
+  const resolve = async (path: string): Promise<'file' | 'folder' | null> => {
+    try {
+      const found = await io.inspect(path)
+      if (found.kind === 'link' || found.volume !== volume) return null
+      if (found.kind === 'folder' && !isSamePath(await io.realPath(path), path)) return null
+      return found.kind
+    } catch {
+      return null
+    }
+  }
+
+  /** 中を読めないフォルダーか。ドライブごと抜かれたときは、残りのフォルダーをそう見なさない。 */
+  const isUnreadable = async (error: unknown): Promise<boolean> => {
+    if (isGone(error)) return false
+    return isRefused(error) || io.inspect(root).then(() => true, () => false)
   }
 
   const measure = async (path: string): Promise<{ size: number; newest: number } | null> => {
@@ -107,14 +125,14 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
       entries = await io.list(job.path)
     } catch (error) {
       if (!job.folder) throw error
-      if (!isGone(error)) tally.lock(job.folder)
+      if (await isUnreadable(error)) tally.lock(job.folder)
       return listed(job)
     }
     const files: string[] = []
     const folders: string[] = []
     await Promise.all(
       entries.map(async ({ name, kind }) => {
-        const real = kind === 'link' ? (await resolve(join(job.path, name)))?.kind : kind
+        const real = kind === 'link' ? await resolve(join(job.path, name)) : kind
         if (real === 'folder') folders.push(name)
         else if (real === 'file') files.push(name)
       })

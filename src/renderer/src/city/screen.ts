@@ -32,7 +32,7 @@ const KIND_NOTES: Partial<Record<CityBuilding['kind'], string>> = {
   files: 'フォルダーにまとめずに置かれたファイル',
   file: 'ドライブの直下にあるファイル',
   rest: '小さいフォルダーと、小さいファイル',
-  locked: '許可がなく、中を読めませんでした'
+  locked: '許可がないか、傷んでいて、中を読めませんでした'
 }
 
 const count = (n: number): string => Math.round(n).toLocaleString('ja-JP')
@@ -279,7 +279,7 @@ export class CityScreen {
     const note = this.failure ?? notes[state]
     if (this.note.textContent !== note) this.note.textContent = note // 読み上げを、変わったときだけにする
 
-    this.headBottom = this.note.getBoundingClientRect().bottom + 8
+    if (this.isOpen) this.headBottom = this.note.parentElement!.getBoundingClientRect().bottom + 8
     const scanning = state === 'scanning'
     const again = scanning ? STOP_LABEL : AGAIN_LABEL
     if (this.again.textContent !== again) this.again.textContent = again

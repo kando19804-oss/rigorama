@@ -116,7 +116,7 @@ export class CityTally {
     }
   }
 
-  /** 許可がなく、中を読めなかった。 */
+  /** 許可がないか、傷んでいて、中を読めなかった。 */
   lock(target: Folder): void {
     target.locked = true
   }

@@ -17,13 +17,13 @@ export interface CityBlock {
   root: boolean
   /** 1つ下にあるフォルダーの数。街区の広さを決めるのに使う。 */
   folders: number
-  /** 許可がなく、中を読めないか。 */
+  /** 許可がないか、傷んでいて、中を読めないか。 */
   locked: boolean
 }
 
 /**
  * ビルの種類。files=フォルダーにまとめずに置かれたファイル、file=ドライブ直下のファイル1つ、
- * rest=小さいものをまとめた「その他」、locked=許可がなく読めないフォルダー。
+ * rest=小さいものをまとめた「その他」、locked=許可がないか、傷んでいて読めないフォルダー。
  */
 export type BuildingKind = 'folder' | 'files' | 'file' | 'rest' | 'locked'
 

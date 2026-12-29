@@ -66,6 +66,7 @@ async function start(): Promise<void> {
   }
   const transition = new Transition(
     () => {
+      city.leave() // 街は、PCの画面の上にだけ重ねる
       page.add('moving')
       menu.dismiss()
       menu.setMoving(true)
