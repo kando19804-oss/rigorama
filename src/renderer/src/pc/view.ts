@@ -36,6 +36,7 @@ interface AirLine {
   y: number
   z: number
   speed: number
+  /** 上のファンがあるときに、上へ抜けるか。 */
   rises: boolean
 }
 
@@ -342,9 +343,9 @@ export class PcView {
     for (const a of AIR.slice(0, Math.round(AIR.length * amount))) {
       if (a.z > 0.35 !== front) continue
       const p = (a.offset + pc.flow * a.speed) % 1
-      const head = airPosition(a, p)
-      const tail = airPosition(a, Math.max(0, p - 0.022 - pc.fan * 0.02))
-      const rising = a.rises && a.y > -0.4
+      const rising = topFans > 0 && a.rises && a.y > -0.4
+      const head = airPosition(a, p, rising)
+      const tail = airPosition(a, Math.max(0, p - 0.022 - pc.fan * 0.02), rising)
       // 前のラジエーターを通った風は、CPUの熱さで入ってきて、奥へ行くほど薄れる
       const base =
         this.radiatorInFront && head[0] < 1.95
@@ -552,9 +553,9 @@ export class PcView {
 /** ラジエーターの明るさ。CPUが熱いほど明るい。 */
 const radiatorShade = (cpuLevel: number): number => 0.14 + clamp((cpuLevel - 34) / 54) * 0.4
 
-/** 前から入った風の位置。一部は上へ、残りは後ろへ抜ける。 */
-function airPosition(a: AirLine, p: number): Vec3 {
-  if (a.rises && a.y > -0.4) {
+/** 前から入った風の位置。risingなら上のファンへ、そうでなければ後ろへ抜ける。 */
+function airPosition(a: AirLine, p: number, rising: boolean): Vec3 {
+  if (rising) {
     const turn = 0.55
     if (p < turn) {
       const u = p / turn
