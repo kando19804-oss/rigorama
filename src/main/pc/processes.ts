@@ -64,12 +64,15 @@ export function creatureOf(
   return isGame ? 'big' : 'fish'
 }
 
+/** カウンターの名前は、番号を含めてこの長さで切られる。 */
+const MAX_INSTANCE = 64
+
 /** 実行ファイルの名前が合うか。番号が使い回されて、別のプログラムを調べてしまっていないかを確かめる。 */
-export function isProgram(path: string, name: string): boolean {
-  // カウンターの名前では、( ) # / \ が別の文字に置き換わる
-  const plain = (text: string): string =>
-    text.toLowerCase().replace(/\.exe$/, '').replace(/[()[\]#/\\]/g, '_')
-  return plain(win32.basename(path)) === plain(name)
+export function isProgram(path: string, { name, pid }: { name: string; pid: number }): boolean {
+  // カウンターの名前では、( ) # / \ が別の文字に置き換わる。最後の「.exe」は、初めから付いていない
+  const plain = (text: string): string => text.toLowerCase().replace(/[()[\]#/\\]/g, '_')
+  const file = plain(win32.basename(path).replace(/\.exe$/i, ''))
+  return `${name}:${pid}`.length >= MAX_INSTANCE ? file.startsWith(plain(name)) : file === plain(name)
 }
 
 interface Known {
@@ -77,6 +80,8 @@ interface Known {
   name: string
   pid: number
   kind: Creature
+  /** 場所を読めず、種類を決められなかったか。 */
+  blind: boolean
 }
 
 /** 前に見たプロセスと突き合わせ、印と種類を付ける。 */
@@ -90,8 +95,8 @@ export class ProcessTracker {
     const usage = new Map(cpu.map(({ name, value }) => [name, value]))
     const before = this.known
     this.known = new Map()
-    const blind: Known[] = []
-    const result: ProcessStatus[] = []
+    let arrived = false
+    const found: [Known, string, number][] = []
     for (const { name: instance, value } of memory) {
       const parsed = parseInstance(instance)
       if (!parsed) continue
@@ -99,20 +104,21 @@ export class ProcessTracker {
       let entry = before.get(instance)
       if (!entry) {
         const path = this.pathOf(parsed.pid)
-        const kind = creatureOf(parsed.name, path && isProgram(path, parsed.name) ? path : null)
-        entry = { id: ++this.last, ...parsed, kind: kind ?? 'shrimp' }
-        if (!kind) blind.push(entry)
+        const kind = creatureOf(parsed.name, path && isProgram(path, parsed) ? path : null)
+        entry = { id: ++this.last, ...parsed, kind: kind ?? 'shrimp', blind: kind === null }
+        arrived = true
       }
       this.known.set(instance, entry)
-      result.push({
-        id: entry.id,
-        name: cleanText(entry.name) ?? '名前のないプロセス',
-        kind: entry.kind,
-        memory: Math.max(0, value),
-        cpu: usage.get(instance) ?? null
-      })
+      found.push([entry, instance, value])
     }
-    return blind.length ? this.matchKinds(blind, result) : result
+    if (arrived) this.matchKinds()
+    return found.map(([{ id, name, kind }, instance, value]) => ({
+      id,
+      name: cleanText(name) ?? '名前のないプロセス',
+      kind,
+      memory: Math.max(0, value),
+      cpu: usage.get(instance) ?? null
+    }))
   }
 
   find(id: unknown): Known | null {
@@ -120,18 +126,19 @@ export class ProcessTracker {
     return null
   }
 
-  /** 同じアプリの一部だけ場所を読めないことがある。1つのアプリが、魚とエビに分かれないようにする。 */
-  private matchKinds(blind: readonly Known[], result: ProcessStatus[]): ProcessStatus[] {
+  /**
+   * 同じアプリの一部だけ場所を読めないことがある。1つのアプリが、魚とエビに分かれないように、読めたほうに合わせる。
+   * 読めないものが先に動いていることもあるので、新しいものが見つかるたびに、残り全部を見直す。
+   */
+  private matchKinds(): void {
     const kinds = new Map<string, Creature>()
-    for (const { name, kind } of this.known.values()) {
-      if (kind !== 'shrimp') kinds.set(name.toLowerCase(), kind)
+    const all = [...this.known.values()]
+    // 読めたものが先に終わっていたら、前に合わせたものから引き継ぐ
+    for (const { name, kind, blind } of all) if (blind && kind !== 'shrimp') kinds.set(name.toLowerCase(), kind)
+    for (const { name, kind, blind } of all) if (!blind) kinds.set(name.toLowerCase(), kind)
+    for (const entry of all) {
+      if (entry.blind) entry.kind = kinds.get(entry.name.toLowerCase()) ?? entry.kind
     }
-    const changed = new Map<number, Creature>()
-    for (const entry of blind) {
-      const kind = kinds.get(entry.name.toLowerCase())
-      if (kind) changed.set(entry.id, (entry.kind = kind))
-    }
-    return result.map((status) => ({ ...status, kind: changed.get(status.id) ?? status.kind }))
   }
 }
 
@@ -156,6 +163,8 @@ export class ProcessMonitor {
   private tracker: ProcessTracker | null = null
   private timer: NodeJS.Timeout | null = null
   private run = 0
+  /** 返事を待っている、バージョン情報の読み取り。同じファイルを重ねて尋ねない。 */
+  private readonly reading = new Map<string, Promise<VersionInfo | null>>()
 
   constructor(
     private readonly onUpdate: (update: ProcessUpdate) => void,
@@ -201,7 +210,7 @@ export class ProcessMonitor {
     const { programs, tracker } = this
     if (!Array.isArray(ids) || !ids.length || ids.length > MAX_IDS) throw new Error('印の並びが必要')
     // 1匹にまとめた中の一部が、選ぶ直前に終わっていることがある
-    const chosen = ids.flatMap((id) => tracker?.find(id) ?? [])
+    const chosen = [...new Set(ids)].flatMap((id) => tracker?.find(id) ?? [])
     if (!programs || !chosen.length) throw new Error('選んだプロセスがない')
 
     const services = programs.services()
@@ -210,7 +219,8 @@ export class ProcessMonitor {
     const isLocal = (path: string): boolean =>
       /^[A-Z]:\\/i.test(path) && drives.has(path.slice(0, 2).toUpperCase())
     const paths = new Map<string, string>()
-    for (const { name, pid } of chosen) {
+    for (const program of chosen) {
+      const { pid } = program
       // サービスの一覧に書かれた場所は、場所を読めないときだけ使う
       const candidates = [
         () => programs.pathOf(pid),
@@ -218,7 +228,7 @@ export class ProcessMonitor {
       ]
       for (const candidate of candidates) {
         const path = candidate()
-        if (!path || !isProgram(path, name)) continue
+        if (!path || !isProgram(path, program)) continue
         if (isLocal(path)) paths.set(path.toLowerCase(), path)
         break
       }
@@ -227,10 +237,19 @@ export class ProcessMonitor {
       chosen.flatMap(({ pid }) => (services.get(pid) ?? []).map(({ name, label }) => cleanText(label || name)))
     )
     return {
-      ...agreed(await Promise.all([...paths.values()].map((path) => readVersion(programs, path)))),
+      ...agreed(await Promise.all([...paths].map(([key, path]) => this.versionOf(programs, key, path)))),
       services: labels.slice(0, SHOWN_SERVICES),
       moreServices: Math.max(0, labels.length - SHOWN_SERVICES)
     }
+  }
+
+  private versionOf(programs: Programs, key: string, path: string): Promise<VersionInfo | null> {
+    let reading = this.reading.get(key)
+    if (!reading) {
+      reading = readVersion(programs, path).finally(() => this.reading.delete(key))
+      this.reading.set(key, reading)
+    }
+    return reading
   }
 
   private read(): ProcessUpdate {

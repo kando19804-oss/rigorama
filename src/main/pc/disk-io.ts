@@ -103,6 +103,8 @@ export function openDiskIo(): DiskIo {
 }
 
 let waiting = 0
+/** 返事を待っている呼び出しがあるか。残っていると、アプリがふつうには終われない。 */
+export const isDiskWaiting = (): boolean => waiting > 0
 const queue: (() => void)[] = []
 
 /** 返事が遅いことがある呼び出しを、アプリの本体を止めずに裏で待つ。 */

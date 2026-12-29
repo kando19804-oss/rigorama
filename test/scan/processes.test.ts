@@ -68,9 +68,20 @@ describe('生き物の種類', () => {
   })
 
   it('実行ファイルの名前が違えば、別のプログラムと見なす', () => {
-    expect(isProgram('C:\\A\\Editor.EXE', 'editor')).toBe(true)
-    expect(isProgram('C:\\A\\tool(x64).exe', 'tool[x64]')).toBe(true)
-    expect(isProgram('C:\\A\\other.exe', 'editor')).toBe(false)
+    const is = (file: string, name: string, pid = 12345) => isProgram(`C:\\A\\${file}`, { name, pid })
+    expect(is('Editor.EXE', 'editor')).toBe(true)
+    expect(is('tool(x64).exe', 'tool[x64]')).toBe(true)
+    expect(is('tank.exe.exe', 'tank.exe')).toBe(true)
+    expect(is('saver.scr', 'saver.scr')).toBe(true)
+    expect(is('other.exe', 'editor')).toBe(false)
+    expect(is('editor2.exe', 'editor')).toBe(false)
+  })
+
+  it('長い名前は途中で切れて届くので、始まりが同じなら合うと見なす', () => {
+    const is = (length: number, shown: number) =>
+      isProgram(`C:\\A\\${'a'.repeat(length)}.exe`, { name: 'a'.repeat(shown), pid: 12345 })
+    expect([is(58, 58), is(59, 58), is(90, 58)]).toEqual([true, true, true])
+    expect(is(58, 57)).toBe(false)
   })
 })
 
@@ -109,6 +120,15 @@ describe('同じプロセスかどうか', () => {
     const kinds = (...rows: [string, number][]) => tracker.update(reading(...rows)).map((p) => p.kind)
     expect(kinds(['Editor:99', 1], ['editor:10', 1], ['secret:98', 1])).toEqual(['fish', 'fish', 'shrimp'])
     expect(kinds(['Editor:99', 1], ['secret:98', 1], ['editor:97', 1])).toEqual(['fish', 'shrimp', 'fish'])
+  })
+
+  it('場所を読めないものが先に動いていても、後から読めたほうに合わせる', () => {
+    const { tracker } = track()
+    const first = tracker.update(reading(['editor:99', 1], ['secret:98', 1]))
+    expect(first.map((p) => p.kind)).toEqual(['shrimp', 'shrimp'])
+    const next = tracker.update(reading(['editor:99', 1], ['secret:98', 1], ['editor:10', 1]))
+    expect(next.map((p) => p.kind)).toEqual(['fish', 'shrimp', 'fish'])
+    expect(next[0]!.id).toBe(first[0]!.id)
   })
 
   it('0個でも500個でも、おかしな名前でも崩れない', () => {
@@ -288,6 +308,19 @@ describe('水槽を開いている間の読み取り', () => {
     await expect(monitor.describe([999, app!.id])).resolves.toMatchObject({ company: '架空の会社' })
     monitor.stop()
     await expect(monitor.describe([app!.id])).rejects.toThrow()
+  })
+
+  it('同じファイルの返事を待っている間は、重ねて尋ねない', async () => {
+    let answer = (_info: { description: string; company: string }): void => {}
+    const versionOf = vi.fn(() => new Promise<{ description: string; company: string }>((r) => (answer = r)))
+    const { monitor } = setUp({ versionOf })
+    const { id } = monitor.start().processes![0]!
+    const both = Promise.all([monitor.describe([id, id]), monitor.describe([id])])
+    expect(versionOf).toHaveBeenCalledTimes(1)
+    answer({ description: '説明', company: '会社' })
+    expect((await both).map((d) => d.description)).toEqual(['説明', '説明'])
+    void monitor.describe([id])
+    expect(versionOf).toHaveBeenCalledTimes(2) // 終わった後は、もう一度読む
   })
 
   it('バージョン情報を読めなくても、失敗にしない', async () => {

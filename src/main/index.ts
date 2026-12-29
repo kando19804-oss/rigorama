@@ -23,6 +23,7 @@ import { Consent } from './consent'
 import { DiskAlerts, type Alert } from './disk-alerts'
 import { saveExport } from './export-file'
 import { JsonFile } from './json-file'
+import { isDiskWaiting } from './pc/disk-io'
 import { DiskMonitor } from './pc/disks'
 import { PcMonitor } from './pc/monitor'
 import { ProcessMonitor, processSources } from './pc/processes'
@@ -381,5 +382,5 @@ app.on('will-quit', (event) => {
 
 app.on('quit', () => {
   // ディスクの返事を待っている読み取りがあると、返事が来るまで終われず、その間は開き直せない
-  if (disks.stuck) process.kill(process.pid)
+  if (disks.stuck || isDiskWaiting()) process.kill(process.pid)
 })
