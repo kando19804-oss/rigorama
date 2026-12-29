@@ -82,7 +82,7 @@ export class TankScreen {
     this.list = new AppList(this.narrow, this.names, {
       onHover: (key) => (this.view.hovered = (key && this.model?.apps.get(key)) || null),
       onPick: (key) => this.pick(key, null),
-      onCare: (key) => this.pick(key, this.model?.worried.find((dweller) => dweller.app.key === key) ?? null)
+      onCare: (key) => this.pick(key, this.model?.carriers.get(key) ?? null)
     })
     api.onProcessUpdate((update) => {
       if (update.run === this.run) this.receive(update)
@@ -332,8 +332,7 @@ export class TankScreen {
       create('div', '', create('dt', '', label), create('dd', text === UNAVAILABLE ? 'missing' : '', text))
     const together = members.length > 1
     const others = app.count > members.length
-    // CPUはアプリごとの合計で決めるので、同じアプリのどの魚にも出す
-    const worry = chosen.worry ?? this.model?.worries.find((w) => w.kind === 'cpu' && w.app === app)
+    const worry = this.model?.worryOf(chosen)
     refresh(element('tank-facts'), [
       create('h2', '', this.names.app(app)),
       ...line(detail.description, 'description'),

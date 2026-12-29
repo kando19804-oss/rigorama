@@ -445,6 +445,37 @@ describe('要注意', () => {
     expect(worries(model)).toEqual(['cpu a'])
   })
 
+  it('多くのコアを一瞬だけ使うものは、知らせない', () => {
+    const model = openTank([])
+    for (let s = 0; s < 400; s++) model.receive([process(1, 'a', { cpu: s % 10 ? 0 : 800 })], false)
+    expect(worries(model)).toEqual([])
+  })
+
+  it('後から種類が2つに分かれても、倍の速さで数えない', () => {
+    const model = openTank([process(1, 'a', { ...BUSY, kind: 'shrimp' })])
+    receive(model, [process(1, 'a', { ...BUSY, kind: 'shrimp' })], 30)
+    receive(model, [process(1, 'a', BUSY), process(2, 'a', { ...BUSY, kind: 'big' })], 120)
+    expect(worries(model)).toEqual([])
+  })
+
+  it('出しきれない4つ目も、選べば理由が分かる', () => {
+    const list = [1, 2, 3, 4].map((id) => process(id, `app ${id}`, { hung: true }))
+    const model = openTank(list)
+    expect(model.worried).toHaveLength(3)
+    const fourth = model.fish.get('#4')!
+    expect(fourth.worry).toBeNull()
+    expect(model.worryOf(fourth)?.reason).toBe('応答していません')
+    expect(model.carriers.get(fourth.app.key)).toBe(fourth)
+  })
+
+  it('応答していないのは、そのプロセスの魚だけ。CPUは、同じアプリのどの魚にも当てはまる', () => {
+    const list = [process(1, 'a', { hung: true }), process(2, 'a'), process(3, 'b', BUSY), process(4, 'b')]
+    const model = openTank(list)
+    receive(model, list, LONG_BUSY)
+    const kindOf = (id: number) => model.worryOf(model.fish.get(`#${id}`)!)?.kind ?? null
+    expect([1, 2, 3, 4].map(kindOf)).toEqual(['hung', null, 'cpu', 'cpu'])
+  })
+
   it('後から種類が変わっても、数え直さない', () => {
     const model = openTank([process(1, 'a', { ...BUSY, kind: 'shrimp' })])
     receive(model, [process(1, 'a', { ...BUSY, kind: 'shrimp' })], LONG_BUSY - 10)
@@ -534,6 +565,16 @@ describe('要注意', () => {
     const before = state()
     run(model, at(true), 20)
     for (const [i, now] of state().entries()) expect(Math.abs(now - before[i]!)).toBeLessThan(0.15)
+  })
+
+  it('底で固まったエビは、振り返らない', () => {
+    const list = many(20, (i) => process(i + 1, `s${i}`, { kind: 'shrimp', hung: true }))
+    const model = openTank(list)
+    for (const s of model.shrimps.values()) s.worry = model.allWorries[0]!
+    for (const s of model.shrimps.values()) s.chill = 1
+    const sides = [...model.shrimps.values()].map((s) => s.side)
+    for (let i = 0; i < 30 * 60; i++) model.step(1 / 30)
+    expect([...model.shrimps.values()].map((s) => s.side)).toEqual(sides)
   })
 
   it('メモリが増え続けた魚はふくらむ', () => {

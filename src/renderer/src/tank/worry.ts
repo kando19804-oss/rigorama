@@ -21,6 +21,7 @@ export interface Worry {
 export const MAX_WORRIES = 3
 /** CPUは、この回数ごとの平均で見る。一瞬だけ下がっても、数え直さない。値は1秒に1回届く。 */
 const CPU_SPAN = 10
+const FULL_CORE = 100
 /** 平均が1コアの半分を超えたまま、これだけ続いたら(秒)。 */
 export const LONG_BUSY = 180
 /** この回数をひと区切りにして、いちばん少ないメモリを比べる。一時的な増え減りに惑わされないようにする。 */
@@ -56,7 +57,7 @@ export class CpuWatch {
     for (const [key, app] of apps) {
       const log = before.get(key) ?? this.renamed(before, apps, app) ?? { name: app.name, sum: 0, readings: 0, busyFor: 0 }
       this.logs.set(key, log)
-      log.sum += app.cpu ?? 0
+      log.sum += Math.min(app.cpu ?? 0, FULL_CORE) // 多くのコアを一瞬だけ使うものを、使い続けているとは見なさない
       if (++log.readings >= CPU_SPAN) {
         log.busyFor = log.sum / log.readings > BUSY_CPU ? log.busyFor + log.readings : 0
         log.sum = log.readings = 0
@@ -68,7 +69,7 @@ export class CpuWatch {
 
   /** 種類が後から変わると、アプリの鍵も変わるので、前の記録を引き継ぐ。 */
   private renamed(before: ReadonlyMap<string, CpuLog>, apps: ReadonlyMap<string, App>, { name }: App): CpuLog | undefined {
-    for (const [key, log] of before) if (log.name === name && !apps.has(key)) return log
+    for (const [key, log] of before) if (log.name === name && !apps.has(key)) return { ...log }
     return undefined
   }
 }

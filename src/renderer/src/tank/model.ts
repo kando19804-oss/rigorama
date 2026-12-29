@@ -53,6 +53,8 @@ export class TankModel {
   allWorries: Worry[] = []
   worries: Worry[] = []
   worried: Dweller[] = []
+  /** 出しきれないものも含めた、要注意のアプリの鍵と、当てはまる生き物。 */
+  readonly carriers = new Map<string, Dweller>()
   time = 0
   private seen = new Map<number, Seen>()
   private readonly memory = new MemoryWatch()
@@ -125,12 +127,15 @@ export class TankModel {
     this.allWorries = findWorries(processes, (p) => this.apps.get(appKey(p))!, growing, busy, this.allWorries)
     this.worries = this.allWorries.slice(0, MAX_WORRIES)
     const found = new Map<Dweller, Worry>()
-    for (const worry of this.worries) {
+    this.carriers.clear()
+    for (const worry of this.allWorries) {
       const all = this.dwellersOf(worry.app.key)
       // 名札が、同じアプリの魚の間を飛び回らないように、前と同じ1匹を選ぶ
       const same = all.find((d) => d.worry?.kind === 'cpu' && (d.cpu ?? 0) * 2 > (all[0]!.cpu ?? 0))
       const who = worry.process === null ? (same ?? all[0]) : all.find((d) => d.members.some((p) => p.id === worry.process))
-      if (who) found.set(who, worry)
+      if (!who) continue
+      this.carriers.set(worry.app.key, who)
+      if (this.worries.includes(worry)) found.set(who, worry)
     }
     this.worried = [...found.keys()]
     for (const d of [...this.fish.values(), ...this.shrimps.values()]) d.worry = found.get(d) ?? null
@@ -190,6 +195,12 @@ export class TankModel {
       const { alarm, chill } = moodOf(s)
       Object.assign(s, { y: 0, rise: 0, flick: 0, fade: 1, face: s.side, length: s.goalLength, activity: activityOf(s.cpu), alarm, chill })
     }
+  }
+
+  /** この1匹に当てはまる要注意。CPUはアプリごとの合計で決めるので、同じアプリのどの魚にも当てはまる。 */
+  worryOf({ app, members }: Dweller): Worry | null {
+    const isHere = (w: Worry): boolean => w.process === null || members.some((p) => p.id === w.process)
+    return this.allWorries.find((w) => w.app === app && isHere(w)) ?? null
   }
 
   /** 選んでいた1匹。まとめ方が変わっていたら、同じプロセスを含むもの。もういなければnull。 */

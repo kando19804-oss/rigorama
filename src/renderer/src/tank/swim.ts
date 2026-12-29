@@ -278,7 +278,7 @@ function walk(s: Shrimp, random: Random, seconds: number): void {
   s.y = approach(s.y, 0, 3, seconds)
   s.yaw = s.side > 0 ? 0 : Math.PI
   s.pitch = s.turn = 0
-  s.mood -= seconds
+  if (s.chill < 0.5) s.mood -= seconds
   if (s.mood < 0) {
     s.walking = !s.walking
     s.mood = s.walking ? between(random, 1, 3.5) : between(random, 9, 34)
