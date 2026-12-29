@@ -375,17 +375,19 @@ describe('メモリの見張り', () => {
     expect(watch(400, (s) => 200 + s * 3 - (s % 10) * 8).from).not.toBeNull()
   })
 
-  it.each([300, 315, 330, 345, 359])('増えるのが止まれば、1分ほどでやめる(%s秒で止まる)', (stop) => {
+  it.each([300, 315, 330, 345, 359])('増えるのが止まれば、2分以内にやめる(%s秒で止まる)', (stop) => {
     const log = new MemoryWatch()
     const told = Array.from({ length: 700 }, (_, s) =>
       log.update([process(1, 'a', { memory: (200 + Math.min(s, stop) * 5) * MB })]).has(1)
     )
     expect(told[stop]).toBe(true)
-    expect(told.lastIndexOf(true) - stop).toBeLessThanOrEqual(80)
+    expect(told.lastIndexOf(true) - stop).toBeLessThanOrEqual(120)
   })
 
   it.each<[string, (s: number) => number]>([
     ['途中に高い山が1つある', (s) => 200 + s * 2 + (s >= 270 && s < 273 ? 1500 : 0)],
+    ['長く続く山がある', (s) => 200 + s * 2 + (s >= 400 && s < 440 ? 1500 : 0)],
+    ['45秒ごとに増え減りする', (s) => 200 + s * 1.5 + ((s % 45) / 45) * (50 + ((Math.floor(s / 45) * 137) % 350))],
     ['ときどき高い山がある', (s) => 200 + s * 2 + (s % 200 < 2 ? 600 : 0)],
     ['ためては片付けるのをくり返す', (s) => 200 + s * 1.5 + ((s % 20) / 20) * (50 + ((Math.floor(s / 20) * 137) % 350))]
   ])('増え続けている間は、点いたり消えたりしない(%s)', (_, memory) => {

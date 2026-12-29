@@ -130,7 +130,7 @@ export class MemoryWatch {
         if (!isRising) {
           log.base = log.low
           log.peak = floor // 前の増え方と比べない
-        }
+        } else log.peak = Math.min(log.peak, log.low) // 長く続いた山の高さと比べない
         log.before = log.low
         log.low = Infinity
         log.readings = 0
