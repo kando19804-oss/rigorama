@@ -42,9 +42,12 @@ jobs:
 
       - name: ハッシュを書き出す
         run: |
-          Get-ChildItem dist -Filter *.exe | ForEach-Object {
-            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
-          } | Tee-Object dist/SHA256SUMS.txt
+          # 改行がCRLFだと、sha256sumで照合できないことがある
+          $lines = Get-ChildItem dist -Filter *.exe | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)`n"
+          }
+          Set-Content dist/SHA256SUMS.txt (-join $lines) -NoNewline
+          Get-Content dist/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
