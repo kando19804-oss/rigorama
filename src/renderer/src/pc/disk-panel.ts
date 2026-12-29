@@ -4,9 +4,12 @@ import {
   worstHealth,
   type DiskHealth,
   type DiskStatus,
-  type DiskVolume
+  type DiskVolume,
+  type MarkedDisk,
+  type MarkedVolume
 } from '../../../shared/disk'
 import { UNAVAILABLE } from '../../../shared/pc'
+import { formatBytes } from '../bytes'
 import { create, element } from '../dom'
 import { WAITING } from './model'
 
@@ -22,21 +25,6 @@ const MARKED: ReadonlySet<DiskHealth> = new Set(['good', 'caution', 'bad'])
 
 const ASLEEP = '休止中'
 const HOT = '(高温)'
-
-const UNITS = ['バイト', 'KB', 'MB', 'GB', 'TB', 'PB']
-
-/** エクスプローラーと同じ書き方。1000以上なら次の単位に上げ、3桁より下は切り捨てる。 */
-export function formatBytes(bytes: number): string {
-  let value = bytes
-  let unit = 0
-  while (value >= 1000 && unit < UNITS.length - 1) {
-    value /= 1024
-    unit++
-  }
-  const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2
-  const scale = 10 ** digits
-  return `${(Math.floor(value * scale) / scale).toFixed(digits)} ${UNITS[unit]}`
-}
 
 /** 空きが少ないと見なす割合。エクスプローラーの棒が赤くなるのと同じ。 */
 const LOW_SPACE = 0.1
@@ -56,7 +44,7 @@ export function diskNotes(d: DiskStatus): string[] {
 }
 
 
-const disk = (overrides: Partial<DiskStatus>): DiskStatus => ({
+const disk = (overrides: Partial<MarkedDisk>): MarkedDisk => ({
   model: null,
   kind: 'HDD',
   usb: false,
@@ -69,14 +57,15 @@ const disk = (overrides: Partial<DiskStatus>): DiskStatus => ({
   volumes: [],
   ...overrides
 })
-const volume = (drive: string, freeGb: number, totalGb: number): DiskVolume => ({
+const volume = (drive: string, freeGb: number, totalGb: number): MarkedVolume => ({
+  id: `見本 ${drive}`,
   drive,
   free: freeGb * 1024 ** 3,
   total: totalGb * 1024 ** 3
 })
 
 /** 見本の、架空のディスク。 */
-const SAMPLE_DISKS: readonly DiskStatus[] = [
+const SAMPLE_DISKS: readonly MarkedDisk[] = [
   disk({
     model: 'サンプルSSD 1TB',
     kind: 'SSD',
@@ -103,17 +92,21 @@ export class DiskPanel {
   private readonly list = element('disk-list')
   private readonly worst = element('disk-worst')
   /** 実際のディスク。まだ届いていなければnull。 */
-  private disks: readonly DiskStatus[] | null = null
+  private disks: readonly MarkedDisk[] | null = null
   private sample = false
 
-  constructor(narrow: MediaQueryList) {
+  constructor(
+    narrow: MediaQueryList,
+    /** 「街を見る」が押された。 */
+    private readonly onVisit: (volume: MarkedVolume, asleep: boolean) => void
+  ) {
     const fold = (): void => void (this.panel.open = !narrow.matches)
     narrow.addEventListener('change', fold)
     fold()
     this.render()
   }
 
-  receive(disks: readonly DiskStatus[]): void {
+  receive(disks: readonly MarkedDisk[]): void {
     this.disks = disks
     this.render()
   }
@@ -128,43 +121,56 @@ export class DiskPanel {
     const worst = disks && worstHealth(disks)
     this.worst.textContent = worst ? HEALTH_LABELS[worst] : disks ? '' : WAITING
     this.worst.className = worst ? `health-${worst}` : ''
-    if (disks?.length) this.list.replaceChildren(...disks.map(diskSection))
-    else {
+    if (disks?.length) {
+      // 値が変わるたびに作り直すので、キーボードで選んでいたボタンに焦点を戻す
+      const focused = document.activeElement?.getAttribute('data-volume')
+      this.list.replaceChildren(...disks.map((d) => this.diskSection(d)))
+      if (focused) this.visitButtons().find((b) => b.dataset.volume === focused)?.focus()
+    } else {
       const text = disks ? `ディスクの情報は${UNAVAILABLE}` : WAITING
       this.list.replaceChildren(create('section', '', create('p', '', text)))
     }
   }
-}
 
-function diskSection(d: DiskStatus): HTMLElement {
-  const name = d.model ?? 'ディスク'
-  const title = create('span', '', name)
-  title.title = name // 長い型番は途中で切れるので、指すと全部読めるようにする
-  const { health, problem } = d
-  const marked = health !== null && MARKED.has(health)
-  const notes = diskNotes(d).flatMap((note) => [
-    create('span', note.endsWith(HOT) ? 'health-bad' : '', note),
-    '　'
-  ])
-  return create(
-    'section',
-    '',
-    create('h2', '', title, ...(marked ? [create('b', `health-${health}`, HEALTH_LABELS[health])] : [])),
-    ...(health !== null && !marked ? [create('p', '', HEALTH_LABELS[health])] : []),
-    create('p', '', ...notes),
-    ...(problem ? [create('p', 'problem', PROBLEM_NOTES[problem])] : []),
-    ...d.volumes.map(volumeRow)
-  )
-}
+  private visitButtons(): HTMLButtonElement[] {
+    return [...this.list.querySelectorAll('button')]
+  }
 
-function volumeRow(v: DiskVolume): HTMLElement {
-  const bar = create('b', isAlmostFull(v) ? 'full' : '')
-  bar.style.width = `${Math.max(0, Math.min(100, (1 - v.free / v.total) * 100))}%`
-  return create(
-    'div',
-    'volume',
-    create('b', '', v.drive),
-    create('span', '', `空き ${formatBytes(v.free)} / ${formatBytes(v.total)}`),
-    create('i', '', bar)
-  )
+  private diskSection(d: MarkedDisk): HTMLElement {
+    const name = d.model ?? 'ディスク'
+    const title = create('span', '', name)
+    title.title = name // 長い型番は途中で切れるので、指すと全部読めるようにする
+    const { health, problem } = d
+    const marked = health !== null && MARKED.has(health)
+    const notes = diskNotes(d).flatMap((note) => [
+      create('span', note.endsWith(HOT) ? 'health-bad' : '', note),
+      '　'
+    ])
+    return create(
+      'section',
+      '',
+      create('h2', '', title, ...(marked ? [create('b', `health-${health}`, HEALTH_LABELS[health])] : [])),
+      ...(health !== null && !marked ? [create('p', '', HEALTH_LABELS[health])] : []),
+      create('p', '', ...notes),
+      ...(problem ? [create('p', 'problem', PROBLEM_NOTES[problem])] : []),
+      ...d.volumes.map((v) => this.volumeRow(v, d.asleep))
+    )
+  }
+
+  private volumeRow(v: MarkedVolume, asleep: boolean): HTMLElement {
+    const bar = create('b', isAlmostFull(v) ? 'full' : '')
+    bar.style.width = `${Math.max(0, Math.min(100, (1 - v.free / v.total) * 100))}%`
+    const visit = create('button', '', '街を見る')
+    visit.dataset.volume = v.id
+    visit.setAttribute('aria-label', `${v.drive} の街を見る`)
+    visit.addEventListener('click', () => this.onVisit(v, asleep))
+    return create(
+      'div',
+      'volume',
+      create('b', '', v.drive),
+      create('span', '', `空き ${formatBytes(v.free)} / ${formatBytes(v.total)}`),
+      create('i', '', bar),
+      visit
+    )
+  }
 }

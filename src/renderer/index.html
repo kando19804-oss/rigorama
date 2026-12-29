@@ -17,6 +17,12 @@
       role="img"
       aria-label="自分のPCの立体模型。熱くなるとCPUとGPUが赤く光り、ファンが速く回る"
     ></canvas>
+    <canvas
+      id="city-scene"
+      role="img"
+      tabindex="-1"
+      aria-label="ドライブの中身を街にした立体図。最上位のフォルダーが街区、その1つ下のフォルダーがビルで、高さが容量を表す"
+    ></canvas>
     <button id="menu-toggle" aria-controls="menu" aria-expanded="false" aria-label="メニュー"><i></i></button>
     <div id="menu-back"></div>
     <nav id="menu" aria-label="メニュー">
@@ -59,6 +65,14 @@
           <button id="mode-render">レンダリング</button>
         </section>
       </div>
+      <div class="at-city">
+        <section>
+          <button id="city-again" class="primary"></button>
+        </section>
+        <section>
+          <button id="city-mask" aria-pressed="false">名前を隠す</button>
+        </section>
+      </div>
     </nav>
     <header>
       <div>
@@ -68,6 +82,10 @@
         </p>
         <p class="at-pc">
           <span id="pc-power"></span><span id="pc-sample" hidden>　架空のデータです</span>
+        </p>
+        <p id="city-count" class="at-city"><span id="city-size"></span><span id="city-files"></span></p>
+        <p class="at-city">
+          <span id="city-note" role="status"></span><span id="city-sample" hidden>　架空のデータです</span>
         </p>
         <div id="news" class="at-home" hidden>
           <span id="news-count"></span>
@@ -98,11 +116,18 @@
         </div>
       </div>
     </aside>
+    <aside id="city-detail" class="at-city" aria-label="選んだビルの中身" hidden>
+      <button id="city-close">閉じる</button>
+      <div id="city-facts"></div>
+    </aside>
     <footer class="at-home">
       <div id="info" aria-live="polite"></div>
     </footer>
     <footer class="at-pc">
       <dl id="readouts"></dl>
+    </footer>
+    <footer class="at-city">
+      <div id="city-info"></div>
     </footer>
 
     <dialog id="start" aria-labelledby="start-title">
@@ -123,6 +148,18 @@
         <button id="start-scan" class="primary"></button>
         <button id="start-sample" hidden>見本を見る</button>
         <button id="start-close">閉じる</button>
+      </div>
+    </dialog>
+
+    <dialog id="wake" aria-labelledby="wake-title">
+      <h2 id="wake-title">ディスクを起こしますか？</h2>
+      <p>このディスクは休止しています。調べるには、回し始める必要があります。</p>
+      <ul>
+        <li>回り始めるまで、数秒かかります。</li>
+      </ul>
+      <div class="actions">
+        <button id="wake-start" class="primary">起こして調べる</button>
+        <button id="wake-close">やめる</button>
       </div>
     </dialog>
 

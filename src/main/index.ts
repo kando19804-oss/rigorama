@@ -1,12 +1,23 @@
 import './threads'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Notification, session, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Notification,
+  session,
+  shell,
+  utilityProcess
+} from 'electron'
 import { APP_ID, APP_NAME, TOAST_ID } from '../shared/app'
 import { CHANNELS, type ExportFormat } from '../shared/ipc'
 import { parseNetwork } from '../shared/network'
 import { DEFAULT_CASE, parseCaseConfig } from '../shared/pc'
 import { bool, record } from '../shared/validate'
+import type { WalkReport } from './city/worker'
+import { CityService, type LaunchWalk } from './city-service'
 import { Consent } from './consent'
 import { DiskAlerts, type Alert } from './disk-alerts'
 import { saveExport } from './export-file'
@@ -56,8 +67,20 @@ const monitor = new PcMonitor(
   () => sensors.read()
 )
 const alerts = new DiskAlerts(showNotification)
+
+const launchWalk: LaunchWalk = (request, onReport, onExit) => {
+  const child = utilityProcess.fork(join(__dirname, 'city.js'), [], {
+    serviceName: `${APP_NAME} ディスクの街`
+  })
+  child.on('message', (report: WalkReport) => onReport(report))
+  child.on('exit', onExit)
+  child.postMessage(request)
+  return () => void child.kill()
+}
+const cities = new CityService(launchWalk)
+
 const disks = new DiskMonitor(({ all, shown, located }) => {
-  if (shown) notify(CHANNELS.disks, shown)
+  if (shown) notify(CHANNELS.disks, cities.mark(shown))
   tray?.update(all)
   if (located) alerts.check(all) // 通知にはドライブ名を書くので、分かるまで待つ
 })
@@ -168,6 +191,12 @@ function registerHandlers(): void {
     viewFile.write({ menuOpen: bool(open, 'menuOpen') })
   )
   ipcMain.on(CHANNELS.watchDisks, () => disks.announce())
+  ipcMain.handle(CHANNELS.startCity, (event, volumeId: unknown, wake: unknown) =>
+    cities.start(volumeId, wake, (update) => {
+      if (!event.sender.isDestroyed()) event.sender.send(CHANNELS.cityUpdate, update)
+    })
+  )
+  ipcMain.handle(CHANNELS.stopCity, () => cities.stop())
   ipcMain.handle(CHANNELS.startSensors, () => sensors.start())
   ipcMain.handle(CHANNELS.stopSensors, () => sensors.stop())
   ipcMain.handle(CHANNELS.loadNotices, () => readData('third-party-notices.txt'))
@@ -282,6 +311,7 @@ function createWindow(): void {
     stopReading()
     sensors.stop()
     scans.cancel()
+    cities.stop()
     if (!quitting) void tellResident()
   })
 
@@ -310,7 +340,10 @@ void app.whenReady().then(() => {
 // 窓を閉じても、アイコンを残して動き続ける。ここで何か受け取らないと、アプリが終わる
 app.on('window-all-closed', () => {})
 
-app.on('before-quit', () => (quitting = true))
+app.on('before-quit', () => {
+  quitting = true
+  cities.stop()
+})
 
 let written = false
 app.on('will-quit', (event) => {

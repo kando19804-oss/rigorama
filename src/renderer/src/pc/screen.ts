@@ -1,3 +1,4 @@
+import type { MarkedVolume } from '../../../shared/disk'
 import type { RigoramaApi } from '../../../shared/ipc'
 import type { CaseConfig } from '../../../shared/pc'
 import { CaseDialog } from '../case-dialog'
@@ -44,7 +45,12 @@ export class PcScreen {
   private readonly disks: DiskPanel
   private readonly checkRatio: () => void
 
-  constructor(api: RigoramaApi, config: CaseConfig) {
+  constructor(
+    api: RigoramaApi,
+    config: CaseConfig,
+    /** ディスクの欄で、「街を見る」が押された。 */
+    onVisit: (volume: MarkedVolume, asleep: boolean) => void
+  ) {
     this.view = new PcView(this.canvas, config)
     this.pointer = new PointerControl(this.canvas, this.view.camera, () => {})
     this.applyPump()
@@ -64,7 +70,7 @@ export class PcScreen {
     this.sensors = new SensorSwitch(api)
     api.onPcMetrics((metrics) => this.live.receive(metrics))
     const narrow = matchMedia(NARROW)
-    this.disks = new DiskPanel(narrow)
+    this.disks = new DiskPanel(narrow, onVisit)
     api.onDisks((disks) => this.disks.receive(disks))
 
     this.checkRatio = watchSize(this.canvas, (width, height, ratio) =>

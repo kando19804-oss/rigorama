@@ -23,6 +23,11 @@ const api: RigoramaApi = {
   onShowPc: (listener) => {
     ipcRenderer.on(CHANNELS.showPc, () => listener())
   },
+  startCity: (volumeId, wake) => ipcRenderer.invoke(CHANNELS.startCity, volumeId, wake),
+  stopCity: () => ipcRenderer.invoke(CHANNELS.stopCity),
+  onCityUpdate: (listener) => {
+    ipcRenderer.on(CHANNELS.cityUpdate, (_event, update) => listener(update))
+  },
   loadCase: () => ipcRenderer.invoke(CHANNELS.loadCase),
   saveCase: (config) => ipcRenderer.invoke(CHANNELS.saveCase, config),
   loadMenuOpen: () => ipcRenderer.invoke(CHANNELS.loadMenuOpen),

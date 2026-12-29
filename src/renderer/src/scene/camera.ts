@@ -21,6 +21,17 @@ export interface Margins {
   labelBottom: number
 }
 
+/** 図の大きさ。床の長さを1とする。 */
+export interface Extent {
+  width: number
+  height: number
+  /** 床の中心を、空いている範囲の真ん中から下げる長さ。 */
+  drop: number
+}
+
+/** 3つの階が収まる大きさ。 */
+const HOME_EXTENT: Extent = { width: 11.2, height: 10.6, drop: 0.5 }
+
 const WIDE_MARGINS: Margins = { top: 84, bottom: 96, labelTop: 76, labelBottom: 84 }
 const NARROW_MARGINS: Margins = { top: 100, bottom: 112, labelTop: 76, labelBottom: 100 }
 
@@ -43,7 +54,12 @@ export class Camera {
   left = 0
   /** 下に並ぶボタンの分として、余白に足している高さ。 */
   foot = 0
+  /** 右の欄の分として空けている幅。 */
+  right = 0
+  /** 演出で寄る倍率。本人が選んだ拡大率とは分ける。 */
+  closeUp = 1
 
+  private extent = HOME_EXTENT
   private centerX = 0
   private centerY = 0
   /** 寄っていないときの、図の中心。 */
@@ -70,25 +86,32 @@ export class Camera {
     this.fit()
   }
 
-  /** メニューやボタンに重ならないように、左と下を空ける。 */
-  setInsets(left: number, foot: number): void {
-    if (left === this.left && foot === this.foot) return
+  /** メニューや欄に重ならないように、左、下、右を空ける。 */
+  setInsets(left: number, foot: number, right = 0): void {
+    if (left === this.left && foot === this.foot && right === this.right) return
     this.left = left
     this.foot = foot
+    this.right = right
+    this.fit()
+  }
+
+  setExtent(extent: Extent): void {
+    this.extent = extent
     this.fit()
   }
 
   private fit(): void {
     const { top, bottom } = this.margins
     const available = this.height - top - bottom - this.foot
-    const free = this.width - this.left
-    this.baseScale = Math.min(free / 11.2, available / 10.6)
+    const free = this.width - this.left - this.right
+    const { extent } = this
+    this.baseScale = Math.min(free / extent.width, available / extent.height)
     this.gap = Math.max(
       2.9,
       Math.min(5, (available / this.baseScale - 6.2) / 2 / Math.cos(DEFAULT_PITCH))
     )
     this.homeX = this.left + free / 2
-    this.homeY = top + available / 2 + this.baseScale * 0.5
+    this.homeY = top + available / 2 + this.baseScale * extent.drop
   }
 
   /**
@@ -101,7 +124,7 @@ export class Camera {
     this.cosYaw = Math.cos(yaw)
     this.tilt = Math.sin(this.pitch)
     this.cosPitch = Math.cos(this.pitch)
-    this.scale = this.baseScale * this.zoom * (1 + (1 - intro) * 0.35)
+    this.scale = this.baseScale * this.zoom * this.closeUp * (1 + (1 - intro) * 0.35)
     this.centerX = this.homeX
     this.centerY = this.homeY
     if (!dive) return

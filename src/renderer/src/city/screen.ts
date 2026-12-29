@@ -1,0 +1,308 @@
+import type { CityBuilding, CityUpdate } from '../../../shared/city'
+import type { MarkedVolume } from '../../../shared/disk'
+import type { RigoramaApi } from '../../../shared/ipc'
+import { formatBytes } from '../bytes'
+import { create, element, watchSize } from '../dom'
+import { PointerControl } from '../pointer'
+import { CityModel } from './model'
+import { CityNames } from './names'
+import { SampleWalk } from './sample'
+import { CityView } from './view'
+
+export const CITY_TITLE = 'ディスクの街'
+
+/** PCの画面に重ねて出すのにかける時間(秒)。 */
+const COVER_TIME = 0.7
+/** 数字を書き換える間隔(秒)。 */
+const TEXT_INTERVAL = 0.07
+/** 調べているフォルダーの名前を替える速さ(1秒あたり)。 */
+const NAMES_PER_SECOND = 2.2
+/** 右の欄が図の横に並ぶ、窓の幅の下限と、その分の幅。style.cssと合わせる。 */
+const WIDE = '(width >= 900px)'
+const PANEL_ROOM = 310
+/** 狭い窓で、下に出す欄の高さの割合。style.cssと合わせる。 */
+const SHEET_SHARE = 0.38
+
+const smooth = (x: number): number => x * x * (3 - 2 * x)
+
+const KIND_NOTES: Partial<Record<CityBuilding['kind'], string>> = {
+  files: 'フォルダーにまとめずに置かれたファイル',
+  file: 'ドライブの直下にあるファイル',
+  rest: '小さいフォルダーと、小さいファイル',
+  locked: '許可がなく、中を読めませんでした'
+}
+
+const count = (n: number): string => Math.round(n).toLocaleString('ja-JP')
+
+/** ドライブの中身を街にして見せる画面。PCの画面に重ねて出し、閉じたら結果を捨てる。 */
+export class CityScreen {
+  isOpen = false
+  /** 画面の見え具合(0〜1)。1なら、PCの画面は完全に隠れている。 */
+  cover = 0
+  private readonly canvas = element<HTMLCanvasElement>('city-scene')
+  private readonly again = element<HTMLButtonElement>('city-again')
+  private readonly maskButton = element<HTMLButtonElement>('city-mask')
+  private readonly wakeDialog = element<HTMLDialogElement>('wake')
+  private readonly counter = element('city-count')
+  private readonly note = element('city-note')
+  private readonly info = element('city-info')
+  private readonly panel = element('city-detail')
+  private readonly names = new CityNames()
+  private readonly view: CityView
+  private readonly pointer: PointerControl
+  private readonly checkRatio: () => void
+  private readonly wide = matchMedia(WIDE)
+
+  private volume: MarkedVolume | null = null
+  private model: CityModel | null = null
+  private sample = false
+  private sampleWalk: SampleWalk | null = null
+  /** 受け取る走査の番号。始まるのを待っている間や、やめた後はnull。 */
+  private run: number | null = null
+  /** 走査が始まったと知らされる前に届いた、いちばん新しい途中経過。 */
+  private early: CityUpdate | null = null
+  /** 走査を始める依頼の番号。返事を待つ間に、別の街へ移ったことに気づくために使う。 */
+  private request = 0
+  /** 走査を始められなかった理由。 */
+  private failure: string | null = null
+  private right = 0
+  private textAge = Infinity
+  private shownDetail = ''
+
+  constructor(
+    private readonly api: RigoramaApi,
+    /** 開いたか、閉じた。 */
+    private readonly onToggle: () => void
+  ) {
+    this.view = new CityView(this.canvas, this.names)
+    this.pointer = new PointerControl(this.canvas, this.view.camera, (x, y) => {
+      const id = this.view.buildingAt(x, y)
+      this.select(id === this.view.selectedId ? null : id)
+    })
+    this.checkRatio = watchSize(this.canvas, (width, height, ratio) =>
+      this.view.resize(width, height, ratio)
+    )
+    api.onCityUpdate((update) => {
+      if (update.run === this.run) this.model?.receive(update)
+      else if (this.run === null) this.early = update
+    })
+    this.again.addEventListener('click', () => {
+      if (this.model?.state === 'scanning') this.stop()
+      else if (this.volume) void this.begin(this.volume, false)
+    })
+    this.maskButton.addEventListener('click', () => {
+      this.names.masked = !this.names.masked
+      this.maskButton.setAttribute('aria-pressed', String(this.names.masked))
+      this.textAge = Infinity
+    })
+    element('city-close').addEventListener('click', () => {
+      this.select(null)
+      this.canvas.focus()
+    })
+    element('wake-start').addEventListener('click', () => {
+      this.wakeDialog.close()
+      if (this.volume) void this.begin(this.volume, true)
+    })
+    element('wake-close').addEventListener('click', () => this.wakeDialog.close())
+  }
+
+  /** ドライブの街を見る。休止しているなら、起こしてよいかを先に聞く。 */
+  visit(volume: MarkedVolume, asleep: boolean): void {
+    this.volume = volume
+    if (asleep) this.wakeDialog.showModal()
+    else void this.begin(volume, false)
+  }
+
+  /** 見本と実際のドライブを切り替える。前の街は閉じる。 */
+  setSample(sample: boolean): void {
+    this.leave()
+    this.sample = sample
+    element('city-sample').hidden = !sample
+  }
+
+  /** PCの画面に戻る。走査も止める。 */
+  leave(): void {
+    if (this.wakeDialog.open) this.wakeDialog.close()
+    if (!this.isOpen) return
+    this.stop()
+    this.select(null)
+    this.isOpen = false
+    this.onToggle()
+  }
+
+  /** leftは、メニューの分として左に空ける幅。 */
+  frame(seconds: number, left: number, still: boolean): void {
+    const change = still ? 1 : seconds / COVER_TIME
+    this.cover = this.isOpen ? Math.min(1, this.cover + change) : Math.max(0, this.cover - change)
+    this.canvas.style.opacity = String(smooth(this.cover))
+    const { model } = this
+    if (!model) return
+    if (!this.cover && !this.isOpen) {
+      this.model = null // 閉じたら、結果を捨てる
+      return
+    }
+    const update = this.sampleWalk?.step(seconds, still)
+    if (update) model.receive(update)
+    if (still) model.stepStill()
+    else model.step(seconds)
+
+    this.checkRatio()
+    const { camera } = this.view
+    const selected = this.view.selectedId !== null
+    const room = selected && this.wide.matches ? PANEL_ROOM : 0
+    const rest = room - this.right
+    this.right = still || Math.abs(rest) < 0.5 ? room : this.right + rest * (1 - Math.exp(-seconds * 10))
+    const sheet = selected && !this.wide.matches ? camera.height * SHEET_SHARE : 0
+    camera.setInsets(left, sheet, this.right)
+    this.view.reserved = this.reservedAreas(left)
+    if (!still) this.pointer.autoRotate(seconds)
+    this.view.draw(model, smooth(this.cover), still)
+
+    this.textAge += seconds
+    if (this.textAge < TEXT_INTERVAL) return
+    this.textAge = 0
+    this.showText(model)
+  }
+
+  /** 見出しと右上のボタン、右の欄に、名札を重ねない。 */
+  private reservedAreas(left: number): [number, number, number, number][] {
+    const { width, height, narrow } = this.view.camera
+    const areas: [number, number, number, number][] = [
+      [left, 0, narrow ? width : left + Math.min(520, width * 0.5), narrow ? 118 : 124],
+      [width - 190, 0, width, 72]
+    ]
+    if (this.right) areas.push([width - this.right - 8, 60, width, height])
+    return areas
+  }
+
+  private async begin(volume: MarkedVolume, wake: boolean): Promise<void> {
+    const request = ++this.request
+    this.run = this.early = this.sampleWalk = this.failure = null
+    const { drive: name } = volume
+    const listed = { used: Math.max(1, volume.total - volume.free), total: volume.total }
+    const open = ({ used, total } = listed): void => {
+      this.model = new CityModel({ name, used, total })
+      this.names.forget()
+      this.view.camera.reset()
+      this.select(null)
+      this.counter.classList.remove('settled')
+      this.textAge = Infinity
+      if (this.isOpen) return
+      this.isOpen = true
+      this.onToggle()
+    }
+    if (this.sample) {
+      open()
+      this.sampleWalk = new SampleWalk(name, listed.used, 0)
+      return
+    }
+    try {
+      const start = await this.api.startCity(volume.id, wake)
+      if (request !== this.request) return
+      if (start.status === 'asleep') return this.wakeDialog.showModal()
+      open(start)
+      this.run = start.run
+      const early = this.early as CityUpdate | null
+      if (early?.run === start.run) this.model?.receive(early)
+    } catch (error) {
+      console.error('街を始められない:', error)
+      if (request !== this.request) return
+      open()
+      this.model?.stop()
+      this.failure = `${name} を調べられませんでした`
+    }
+  }
+
+  /** 走査をやめる。ここまでの街は残す。 */
+  private stop(): void {
+    this.request++
+    this.run = this.sampleWalk = null
+    if (this.model?.state !== 'scanning') return
+    this.model.stop()
+    this.textAge = Infinity
+    if (!this.sample) {
+      this.api.stopCity().catch((error: unknown) => console.error('走査を止められない:', error))
+    }
+  }
+
+  private select(id: number | null): void {
+    this.view.selectedId = id
+    this.panel.hidden = id === null
+    this.shownDetail = ''
+    this.textAge = Infinity
+  }
+
+  private showText(model: CityModel): void {
+    const { drive, state } = model
+    const finished = state === 'done' && model.settledAt !== null
+    element('city-size').textContent = finished
+      ? `使用 ${formatBytes(drive.used)}`
+      : formatBytes(Math.floor(model.size))
+    element('city-files').textContent = `ファイル ${count(model.files)} 個`
+    this.counter.classList.toggle('settled', finished)
+
+    const { size } = model.counted
+    const missing = Math.max(0, drive.used - size)
+    const notes = {
+      scanning: `${drive.name} を調べています`,
+      done: finished
+        ? `${drive.name} ${formatBytes(drive.total)} のうち。${formatBytes(missing)} は、読めなかった分など`
+        : `${drive.name} を調べています`,
+      stopped: `${drive.name} 途中でやめました。ここまでに数えた分だけを出しています`,
+      lost: `${drive.name} が見つからなくなりました。ここまでに数えた分だけを出しています`,
+      failed: `${drive.name} の途中で、調べられなくなりました。ここまでに数えた分だけを出しています`
+    }
+    const note = this.failure ?? notes[state]
+    if (this.note.textContent !== note) this.note.textContent = note // 読み上げを、変わったときだけにする
+
+    const scanning = state === 'scanning'
+    const again = scanning ? '調べるのをやめる' : 'もう一度調べる'
+    if (this.again.textContent !== again) this.again.textContent = again
+    this.info.textContent = scanning
+      ? this.growingName(model)
+      : this.view.selectedId === null && model.towers.length
+        ? 'ビルを押すと、中身が分かります'
+        : ''
+    this.showDetail(model)
+  }
+
+  /** 今、大きくなっているビルの1つ。 */
+  private growingName({ growing, blocks, time }: CityModel): string {
+    const building = growing[Math.floor(time * NAMES_PER_SECOND) % growing.length]
+    const block = blocks.find((b) => b.block.id === building?.block)?.block
+    return building && block ? `${this.names.block(block)} › ${this.names.building(building)}` : ''
+  }
+
+  private showDetail(model: CityModel): void {
+    const tower = model.towers.find((t) => t.building.id === this.view.selectedId)
+    if (!tower) return
+    const { building: b, block } = tower
+    const name = this.names.building(b)
+    const largest = b.largest.map(({ name, size }, i) => ({ name: this.names.item(name, i), size }))
+    const locked = b.kind === 'locked'
+    const key = JSON.stringify([name, b.size, b.files, largest])
+    if (key === this.shownDetail) return
+    this.shownDetail = key
+    const note = KIND_NOTES[b.kind]
+    const most = largest[0]?.size || 1
+    element('city-facts').replaceChildren(
+      create('h2', '', name),
+      create('p', '', `${model.drive.name} › ${this.names.block(block.block)}`),
+      create('p', 'amount', locked ? '不明' : formatBytes(b.size)),
+      ...(locked || b.kind === 'file' ? [] : [create('p', '', `ファイル ${count(b.files)} 個`)]),
+      ...(note ? [create('p', '', note)] : []),
+      ...(largest.length ? [create('h3', '', '中の大きいもの')] : []),
+      ...largest.map((item) => {
+        const bar = create('b', '')
+        bar.style.width = `${(item.size / most) * 100}%`
+        return create(
+          'div',
+          'volume',
+          create('b', '', item.name),
+          create('span', '', formatBytes(item.size)),
+          create('i', '', bar)
+        )
+      })
+    )
+  }
+}

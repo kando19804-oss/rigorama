@@ -1,4 +1,5 @@
-import type { DiskStatus } from './disk'
+import type { CityStart, CityUpdate } from './city'
+import type { MarkedDisk } from './disk'
 import type { Network } from './network'
 import type { CaseConfig, PcMetrics } from './pc'
 import type { SavedNetwork } from './saved'
@@ -20,6 +21,9 @@ export const CHANNELS = {
   loadCase: 'pc:load-case',
   saveCase: 'pc:save-case',
   showPc: 'pc:show',
+  startCity: 'city:start',
+  stopCity: 'city:stop',
+  cityUpdate: 'city:update',
   loadMenuOpen: 'app:load-menu-open',
   saveMenuOpen: 'app:save-menu-open',
   startSensors: 'sensors:start',
@@ -68,9 +72,17 @@ export interface RigoramaApi {
   /** このPCの稼働状況を、1秒ごとに受け取る。 */
   onPcMetrics(listener: (metrics: PcMetrics) => void): void
   /** このPCのディスクの状態を、変わるたびに受け取る。 */
-  onDisks(listener: (disks: DiskStatus[]) => void): void
+  onDisks(listener: (disks: MarkedDisk[]) => void): void
   /** ディスクの通知が押されたので、PCの画面を見せてほしいとき。 */
   onShowPc(listener: () => void): void
+  /**
+   * ドライブを走査し、街として見せる。volumeIdは、onDisksで受け取った印。
+   * 休止しているディスクは、起こしてよいと本人が答えたときだけ、wakeをtrueにする。
+   */
+  startCity(volumeId: string, wake: boolean): Promise<CityStart>
+  stopCity(): Promise<void>
+  /** 走査の途中経過と結果を受け取る。 */
+  onCityUpdate(listener: (update: CityUpdate) => void): void
   /** ケースの中の構成。 */
   loadCase(): Promise<CaseConfig>
   saveCase(config: CaseConfig): Promise<void>

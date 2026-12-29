@@ -11,6 +11,18 @@ export class Painter {
     readonly camera: Camera
   ) {}
 
+  /** 真ん中がほのかに明るい、暗い背景。 */
+  background(): void {
+    const { g } = this
+    const { width, height } = this.camera
+    const [x, y] = [width / 2, height * 0.5]
+    const gradient = g.createRadialGradient(x, y, 0, x, y, Math.max(width, height) * 0.7)
+    gradient.addColorStop(0, '#10313a')
+    gradient.addColorStop(1, '#07151a')
+    g.fillStyle = gradient
+    g.fillRect(0, 0, width, height)
+  }
+
   line(path: readonly Vec3[], color: string, width: number): void {
     const { g } = this
     g.strokeStyle = color
@@ -31,14 +43,19 @@ export class Painter {
     g.closePath()
   }
 
-  polygon(points: readonly Projected[], fill: string, stroke?: string): void {
+  polygon(
+    points: readonly Projected[],
+    fill: string | CanvasGradient,
+    stroke?: string,
+    width = 1
+  ): void {
     const { g } = this
     this.trace(points)
     g.fillStyle = fill
     g.fill()
     if (!stroke) return
     g.strokeStyle = stroke
-    g.lineWidth = 1
+    g.lineWidth = width
     g.stroke()
   }
 
