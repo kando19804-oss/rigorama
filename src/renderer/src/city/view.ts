@@ -26,8 +26,8 @@ const MAX_FLOORS = 46
 /** これより高いビルだけ、面を下から上へ明るくし、光をにじませる。 */
 const TALL = 0.55
 const MAX_FOOTPRINT = 0.5
-/** 街区がこれより多いと、道路の光と、地面の小さい名前を省く。 */
-const MANY_BLOCKS = 80
+/** 細かい所まで描く街区の数。広いものから順に数え、残りは、名前、敷地の区切り、道路の光を省く。 */
+const DETAILED_BLOCKS = 80
 
 const WIDE_MARGINS: Margins = { top: 92, bottom: 80, labelTop: 4, labelBottom: 60 }
 const NARROW_MARGINS: Margins = { top: 120, bottom: 80, labelTop: 4, labelBottom: 60 }
@@ -85,9 +85,10 @@ export class CityView {
   /** coverは、画面の見え具合(0〜1)。stillなら、動きを止めた図を描く。 */
   draw(model: CityModel, cover: number, still: boolean): void {
     const { g, camera, painter } = this
-    // 島の全体と、いちばん高いビルが収まる大きさにする
+    // 島の全体と、いちばん高いビルが収まる大きさにする。街が狭ければ、街に寄る
+    const reach = clamp((model.side + 2.4) / (ISLAND_HALF * 2), 0.5, 1)
     const above = model.headroom * 0.75 + 0.35
-    camera.setExtent({ width: 11.2, height: 4.93 + above, drop: above / 2 })
+    camera.setExtent({ width: 11.2 * reach, height: 4.93 * reach + above, drop: above / 2 })
     camera.closeUp = model.closeUp * (0.75 + 0.25 * cover)
     camera.update(1)
     painter.background()
@@ -96,7 +97,10 @@ export class CityView {
 
     this.drawIsland(model, still)
     const busy = new Set(model.growing.map((b) => b.block))
-    model.blocks.forEach((b) => this.drawBlock(model, b, busy.has(b.block.id), still))
+    model.blocks.forEach((b, i) => {
+      const shown = this.drawBlock(model, b)
+      if (shown === 1 && i < DETAILED_BLOCKS) this.detailBlock(model, b, busy.has(b.block.id), still)
+    })
     const depth = ({ area }: Tower): number => camera.project([area.x, 0, area.z])[2]
     const towers = [...model.towers].sort((a, b) => depth(a) - depth(b))
     const tops = new Map<Tower, Point>()
@@ -219,16 +223,20 @@ export class CityView {
     g.restore()
   }
 
-  private drawBlock(model: CityModel, b: PlacedBlock, busy: boolean, still: boolean): void {
-    const { g, painter } = this
+  /** 区切られていく進み具合(0〜1)を返す。 */
+  private drawBlock(model: CityModel, b: PlacedBlock): number {
     const shown = model.shownBlock(b)
-    if (!shown) return
-    const color = b.block.locked ? FENCE : blockColor(b)
+    if (!shown) return 0
+    const color = groundColor(b)
     const area = this.corners(b.x, b.z, (b.width / 2) * shown, (b.depth / 2) * shown)
-    painter.polygon(area, face(color, 0.12, 0.9 * shown), rgba(color, 0.42 * shown))
-    if (shown < 1) return
+    this.painter.polygon(area, face(color, 0.12, 0.9 * shown), rgba(color, 0.42 * shown))
+    return shown
+  }
 
-    // 空いている敷地の区切り
+  /** 空いている敷地の区切り、名前、道路の光。 */
+  private detailBlock(model: CityModel, b: PlacedBlock, busy: boolean, still: boolean): void {
+    const { g } = this
+    const color = groundColor(b)
     g.strokeStyle = rgba(color, 0.13)
     g.lineWidth = 1
     g.beginPath()
@@ -241,7 +249,6 @@ export class CityView {
       g.closePath()
     }
     g.stroke()
-    if (model.blocks.length > MANY_BLOCKS) return
     this.writeOnGround(this.names.block(b.block), b, ROAD * 0.72, 0.23, rgba(lighten(color, 0.25), 0.85))
     if (!still) this.drawRoadLights(model.time, b, busy, color)
   }
@@ -510,6 +517,7 @@ export class CityView {
 }
 
 const blockColor = ({ block }: PlacedBlock): Rgb => BLOCK_COLORS[block.id % BLOCK_COLORS.length]!
+const groundColor = (b: PlacedBlock): Rgb => (b.block.locked ? FENCE : blockColor(b))
 
 /** 容量。読めないフォルダーは、0ではなく「不明」と書く。 */
 export const sizeText = ({ kind, size }: CityBuilding): string =>

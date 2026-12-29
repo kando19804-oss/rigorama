@@ -25,7 +25,7 @@ export function openWalkIo(): WalkIo {
         newest: Math.max(Number(f.mtimeMs), Number(f.birthtimeMs))
       }
     },
-    volumeOf: async (path) => (await stat(path, { bigint: true })).dev,
+    follow: async (path) => (await stat(path, { bigint: true })).ino,
     listedSize
   }
 }

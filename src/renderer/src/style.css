@@ -479,8 +479,17 @@ footer {
   font-variant-numeric: tabular-nums;
 }
 
+/* 長いファイル名でも、容量が欠けないようにする */
+#city-detail .volume {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 #city-detail .volume b {
   overflow-wrap: anywhere;
+}
+
+#city-detail .volume span {
+  white-space: nowrap;
 }
 
 #city-close {

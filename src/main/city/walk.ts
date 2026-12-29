@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import {
-  NAMED_FILE_SIZE,
+  NAMED_SIZE,
   type CityTally,
   type Folder,
   type FolderFiles
@@ -13,8 +13,8 @@ export interface WalkIo {
   list(path: string): Promise<{ name: string; kind: 'file' | 'folder' | 'link' }[]>
   /** リンクはたどらず、リンクそのものを調べる。 */
   inspect(path: string): Promise<Inspected>
-  /** たどった先がどのドライブか。 */
-  volumeOf(path: string): Promise<bigint>
+  /** たどった先の、ドライブの中での番号。 */
+  follow(path: string): Promise<bigint>
   /** 開けないファイルの大きさを、フォルダーの一覧から読む。分からなければnull。 */
   listedSize(path: string): number | null
 }
@@ -36,6 +36,8 @@ interface Job {
   path: string
   /** ドライブのいちばん上ならnull。 */
   folder: Folder | null
+  /** 一覧にし終わっていて、大きさを調べるのを待っているファイル。 */
+  files?: string[]
 }
 
 /** 同時に調べるフォルダーの数。 */
@@ -45,9 +47,8 @@ const FILES_AT_ONCE = 256
 const UNREADABLE_NAME = '(表示できない名前)'
 
 const codeOf = (error: unknown): unknown => (error as NodeJS.ErrnoException | null)?.code
-/** 許可がないか、ほかのプログラムが閉め切っている。 */
-const isRefused = (error: unknown): boolean =>
-  ['EPERM', 'EACCES', 'EBUSY'].includes(String(codeOf(error)))
+/** 調べている間に消えた。そのほかの失敗は、許可がないか、傷んでいて読めない。 */
+const isGone = (error: unknown): boolean => ['ENOENT', 'ENOTDIR'].includes(String(codeOf(error)))
 
 /** 使っている量。最小単位に切り上げた大きさより多ければ、でたらめな値と見なす。 */
 export const usedSize = (size: number, allocated: number, cluster: number): number =>
@@ -56,22 +57,30 @@ export const usedSize = (size: number, allocated: number, cluster: number): numb
 /** ドライブを、浅いフォルダーから順に調べて集計する。読めないものや、途中で消えたものがあっても続ける。 */
 export async function walk(root: string, cluster: number, tally: CityTally, io: WalkIo): Promise<void> {
   const seen = new Set<bigint>()
-  const home = await io.volumeOf(root)
   let queue: Job[] = [{ path: root, folder: null }]
   let next = 0
   /** まだ中を一覧にしていない、最上位のフォルダーの数。 */
   let unlisted = 0
+  let opened = false
+  /** 街区が決まるまで後回しにする、浅い所のファイル。先に調べると、街が現れるのが遅れる。 */
+  const later: Job[] = []
 
   const listed = (job: Job): void => {
     if (job.folder && !job.folder.parent) unlisted--
-    if (unlisted === 0) tally.open()
+    if (opened || unlisted > 0) return
+    opened = true
+    tally.open()
+    queue.push(...later)
   }
 
-  /** 一覧でリンクと出たものの正体。別のドライブにつながる場所は、リンクと同じように飛ばす。 */
+  /**
+   * 一覧でリンクと出たものの正体。OneDriveのフォルダーは、たどっても自分自身に着く。
+   * 別の場所に着くもの(ドライブをフォルダーにつないだ場所など)は、二重に数えないように飛ばす。
+   */
   const resolve = async (path: string): Promise<Inspected | null> => {
     const found = await io.inspect(path).catch(() => null)
     if (!found || found.kind === 'link') return null
-    if (found.kind === 'folder' && (await io.volumeOf(path).catch(() => null)) !== home) return null
+    if (found.kind === 'folder' && (await io.follow(path).catch(() => null)) !== found.id) return null
     return found
   }
 
@@ -85,19 +94,20 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
       }
       return { size: usedSize(f.size, f.allocated, cluster), newest: f.newest }
     } catch (error) {
-      if (!isRefused(error)) return null // 調べている間に消えた
+      if (isGone(error)) return null
       const size = io.listedSize(path)
       return size === null ? null : { size: Math.ceil(size / cluster) * cluster, newest: 0 }
     }
   }
 
-  const visit = async (job: Job): Promise<void> => {
+  const visit = async (job: Job, pump: () => void): Promise<void> => {
+    if (job.files) return measureAll(job, job.files)
     let entries: Awaited<ReturnType<WalkIo['list']>>
     try {
       entries = await io.list(job.path)
     } catch (error) {
-      if (job.folder && isRefused(error)) tally.lock(job.folder)
       if (!job.folder) throw error
+      if (!isGone(error)) tally.lock(job.folder)
       return listed(job)
     }
     const files: string[] = []
@@ -116,8 +126,14 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
       queue.push({ path: join(job.path, name), folder })
     }
     if (!job.folder && files.length) tally.addRootBlock()
-    listed(job) // 街区の広さはフォルダーの数だけで決まるので、ファイルを調べ終わるのは待たない
+    const shallow = !job.folder?.parent
+    if (shallow && files.length) later.push({ ...job, files })
+    listed(job)
+    pump() // 見つけたフォルダーを、このフォルダーのファイルを調べ終わるのを待たずに始める
+    if (!shallow) await measureAll(job, files)
+  }
 
+  const measureAll = async (job: Job, files: readonly string[]): Promise<void> => {
     for (let i = 0; i < files.length; i += FILES_AT_ONCE) {
       const sum: FolderFiles = { size: 0, count: 0, newest: 0, named: [] }
       await Promise.all(
@@ -129,7 +145,7 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
           sum.size += file.size
           sum.count++
           sum.newest = Math.max(sum.newest, file.newest)
-          if (file.size >= NAMED_FILE_SIZE) sum.named.push({ name: shown(), size: file.size })
+          if (file.size >= NAMED_SIZE) sum.named.push({ name: shown(), size: file.size })
         })
       )
       if (job.folder) tally.addFiles(job.folder, sum)
@@ -146,7 +162,7 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
           next = 0
         }
         active++
-        visit(job).then(() => {
+        visit(job, pump).then(() => {
           active--
           pump()
         }, reject)

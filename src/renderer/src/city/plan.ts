@@ -31,6 +31,9 @@ export interface PlacedBlock extends Area {
 export const citySide = (usedShare: number): number =>
   ISLAND_HALF * 2 * Math.sqrt(Math.max(MIN_CITY_SHARE, Math.min(1, usedShare)))
 
+/** 敷地を分け合うときに、高いビルの敷地をどれだけ残すか。 */
+const HEIGHT_WEIGHT = 4
+
 /** 敷地の数。Usersは、中のフォルダーが少なくても大きくなりやすいので、多めに取る。 */
 function plotCount({ name, folders, root }: CityBlock): number {
   const extra = root ? 2 : name.toLowerCase() === 'users' ? 16 : 0
@@ -121,7 +124,7 @@ function dividePlots(area: Area, count: number): Plot[] {
 
 /**
  * ビルを建てる敷地を取る。nearに近い空き地を使い、farなら遠い所から使う。
- * 空き地がなければ、heightOfがいちばん低いビルと、敷地を半分ずつ分け合う。
+ * 空き地がなければ、低いビルの広い敷地を、半分ずつ分け合う。
  */
 export function takePlot(
   block: PlacedBlock,
@@ -143,9 +146,10 @@ export function takePlot(
 }
 
 function sharePlot(block: PlacedBlock, heightOf: (building: number) => number): Plot {
-  // 低いビルの中では、広い敷地から分ける。同じ敷地ばかりを細くしないため
-  const cost = (p: Plot): number => heightOf(p.building!) - p.width * p.depth
-  const low = block.plots.reduce((a, b) => (cost(b) < cost(a) ? b : a))
+  // 低さだけで選ぶと、同じ敷地ばかりが細くなり、見えなくなる。広さも合わせて比べる
+  const room = (p: Plot): number =>
+    (p.width * p.depth) / (1 + HEIGHT_WEIGHT * heightOf(p.building!))
+  const low = block.plots.reduce((a, b) => (room(b) > room(a) ? b : a))
   const half = { ...low }
   if (low.width >= low.depth) {
     low.width = half.width = low.width / 2

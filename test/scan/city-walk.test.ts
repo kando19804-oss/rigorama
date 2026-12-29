@@ -4,10 +4,9 @@ import { CityTally } from '../../src/shared/city-tally'
 
 const MB = 2 ** 20
 const CLUSTER = 4096
-const HOME = 1n
 
 type Fake =
-  | { files: Record<string, Fake>; refused?: boolean; asLink?: boolean; volume?: bigint }
+  | { files: Record<string, Fake>; error?: string; asLink?: boolean; elsewhere?: boolean }
   | (Partial<Inspected> & { size: number; asLink?: boolean; gone?: boolean; closed?: number })
   | 'link'
 
@@ -31,7 +30,7 @@ function fakeDrive(root: Fake): { io: WalkIo; listed: string[] } {
     async list(path) {
       const f = find(path)
       if (!isFolder(f)) throw refusal(f === 'link' ? 'ELOOP' : 'ENOTDIR')
-      if (f.refused) throw refusal('EPERM')
+      if (f.error) throw refusal(f.error)
       listed.push(path)
       return Object.entries(f.files).map(([name, child]) => ({
         name,
@@ -47,9 +46,9 @@ function fakeDrive(root: Fake): { io: WalkIo; listed: string[] } {
       if (f.closed !== undefined) throw refusal('EPERM')
       return { kind: 'file', id: nextId++, links: 1, allocated: f.size, newest: 0, ...f }
     },
-    async volumeOf(path) {
+    async follow(path) {
       const f = find(path)
-      return isFolder(f) ? (f.volume ?? HOME) : HOME
+      return isFolder(f) && f.elsewhere ? 1n : 0n
     },
     listedSize(path) {
       const f = find(path)
@@ -100,14 +99,24 @@ describe('ドライブの走査', () => {
     ])
   })
 
-  it('許可のないフォルダーがあっても続け、読めなかった印を付ける', async () => {
+  it.each(['EPERM', 'EACCES', 'EIO'])('読めないフォルダー(%s)があっても続け、読めなかった印を付ける', async (error) => {
     const { size, blocks, buildings } = await count({
-      Closed: { files: {}, refused: true },
-      Open: { files: { inside: { files: {}, refused: true }, b: { files: { f: { size: 5 * MB } } } } }
+      Closed: { files: {}, error },
+      Open: { files: { inside: { files: {}, error }, b: { files: { f: { size: 5 * MB } } } } }
     })
     expect(size).toBe(5 * MB)
     expect(blocks.map((b) => [b.name, b.locked])).toEqual([['Closed', true], ['Open', false]])
-    expect(buildings.map((b) => [b.kind, b.name])).toEqual([['locked', 'inside'], ['folder', 'b']])
+    expect(buildings.map((b) => [b.block, b.kind, b.name])).toEqual([
+      [0, 'locked', 'Closed'],
+      [1, 'locked', 'inside'],
+      [1, 'folder', 'b']
+    ])
+  })
+
+  it('一覧にする前に消えたフォルダーは、読めない印を付けない', async () => {
+    const { blocks, buildings } = await count({ A: { files: {}, error: 'ENOENT' } })
+    expect(blocks.map((b) => b.locked)).toEqual([false])
+    expect(buildings).toEqual([])
   })
 
   it('途中で消えたファイルは数えず、ほかは数える', async () => {
@@ -130,9 +139,9 @@ describe('ドライブの走査', () => {
     expect(listed).toEqual(['X:\\', 'X:\\Users', 'X:\\Users\\OneDrive'])
   })
 
-  it('別のドライブにつながるフォルダーには入らない', async () => {
+  it('ドライブをつないだフォルダーには、同じドライブでも入らない', async () => {
     const { size, listed } = await count({
-      Mount: { asLink: true, volume: 2n, files: { f: { size: 50 * MB } } },
+      Mount: { asLink: true, elsewhere: true, files: { f: { size: 50 * MB } } },
       A: { files: { f: { size: MB } } }
     })
     expect(size).toBe(MB)
@@ -162,7 +171,7 @@ describe('ドライブの走査', () => {
 
   it('空のドライブでも終わり、いちばん上が読めなければ失敗する', async () => {
     expect(await count({})).toMatchObject({ size: 0, blocks: [], buildings: [] })
-    const { io } = fakeDrive({ files: {}, refused: true })
+    const { io } = fakeDrive({ files: {}, error: 'EPERM' })
     await expect(walk('X:\\', CLUSTER, new CityTally(1), io)).rejects.toThrow('EPERM')
   })
 
@@ -179,12 +188,35 @@ describe('ドライブの走査', () => {
         return io.inspect(path)
       },
       async list(path) {
-        if (path !== 'X:\\') expect(tally.read().blocks.length === 0 || path === 'X:\\A\\a').toBe(true)
         return io.list(path)
       }
     }
     await walk('X:\\', CLUSTER, tally, watched)
     const final = JSON.stringify(tally.read().blocks)
     for (const blocks of seen) expect(['[]', final]).toContain(blocks)
+  })
+
+  it('最上位のフォルダーや直下のファイルが多くても、ファイルを調べ始める前に街区を決める', async () => {
+    const many = (n: number, make: (i: number) => Fake): Record<string, Fake> =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`n${i}`, make(i)]))
+    const { io } = fakeDrive({
+      files: {
+        ...many(100, () => ({ files: many(30, () => ({ size: MB })) })),
+        ...Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`root${i}`, { size: MB }]))
+      }
+    })
+    const tally = new CityTally(10_000 * MB)
+    let early = 0
+    const watched: WalkIo = {
+      ...io,
+      async inspect(path) {
+        if (!tally.read().blocks.length) early++
+        await new Promise((resolve) => setImmediate(resolve))
+        return io.inspect(path)
+      }
+    }
+    await walk('X:\\', CLUSTER, tally, watched)
+    expect(early).toBe(0)
+    expect(tally.read()).toMatchObject({ files: 3500, size: 3500 * MB })
   })
 })

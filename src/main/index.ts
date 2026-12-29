@@ -74,10 +74,18 @@ const launchWalk: LaunchWalk = (request, onReport, onExit) => {
   })
   child.on('message', (report: WalkReport) => onReport(report))
   child.on('exit', onExit)
-  child.postMessage(request)
-  return () => void child.kill()
+  // 動き出す前はkillが効かない。その間に止められたら、調べさせずに終わらせる
+  let stopped = false
+  child.once('spawn', () => {
+    if (stopped) child.kill()
+    else child.postMessage(request)
+  })
+  return () => {
+    stopped = true
+    child.kill()
+  }
 }
-const cities = new CityService(launchWalk)
+const cities = new CityService(launchWalk, () => disks.localDrives())
 
 const disks = new DiskMonitor(({ all, shown, located }) => {
   if (shown) notify(CHANNELS.disks, cities.mark(shown))

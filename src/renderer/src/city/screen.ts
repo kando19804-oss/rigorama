@@ -23,6 +23,9 @@ const PANEL_ROOM = 310
 /** 狭い窓で、下に出す欄の高さの割合。style.cssと合わせる。 */
 const SHEET_SHARE = 0.38
 
+const STOP_LABEL = '調べるのをやめる'
+const AGAIN_LABEL = 'もう一度調べる'
+
 const smooth = (x: number): number => x * x * (3 - 2 * x)
 
 const KIND_NOTES: Partial<Record<CityBuilding['kind'], string>> = {
@@ -59,6 +62,8 @@ export class CityScreen {
   private sampleWalk: SampleWalk | null = null
   /** 受け取る走査の番号。始まるのを待っている間や、やめた後はnull。 */
   private run: number | null = null
+  /** 実際のドライブの走査を頼んであるか。返事を待っている間も含む。 */
+  private requested = false
   /** 走査が始まったと知らされる前に届いた、いちばん新しい途中経過。 */
   private early: CityUpdate | null = null
   /** 走査を始める依頼の番号。返事を待つ間に、別の街へ移ったことに気づくために使う。 */
@@ -66,6 +71,8 @@ export class CityScreen {
   /** 走査を始められなかった理由。 */
   private failure: string | null = null
   private right = 0
+  /** 見出しの下の端。狭い窓では、行が増えることがある。 */
+  private headBottom = 0
   private textAge = Infinity
   private shownDetail = ''
 
@@ -83,11 +90,14 @@ export class CityScreen {
       this.view.resize(width, height, ratio)
     )
     api.onCityUpdate((update) => {
-      if (update.run === this.run) this.model?.receive(update)
+      if (update.run === this.run) this.receive(update)
       else if (this.run === null) this.early = update
     })
-    this.again.addEventListener('click', () => {
-      if (this.model?.state === 'scanning') this.stop()
+    this.again.addEventListener('click', ({ detail }) => {
+      // 二度押しで、やめてすぐ始めたり、始めてすぐやめたりしない
+      if (detail > 1) return
+      // 押す直前に走査が終わることがあるので、見えていた文字のとおりに動く
+      if (this.again.textContent === STOP_LABEL) this.stop()
       else if (this.volume) void this.begin(this.volume, false)
     })
     this.maskButton.addEventListener('click', () => {
@@ -115,6 +125,7 @@ export class CityScreen {
 
   /** 見本と実際のドライブを切り替える。前の街は閉じる。 */
   setSample(sample: boolean): void {
+    if (sample === this.sample) return
     this.leave()
     this.sample = sample
     element('city-sample').hidden = !sample
@@ -123,11 +134,19 @@ export class CityScreen {
   /** PCの画面に戻る。走査も止める。 */
   leave(): void {
     if (this.wakeDialog.open) this.wakeDialog.close()
+    this.stop() // 開く前に、始まるのを待っていることもある
     if (!this.isOpen) return
-    this.stop()
     this.select(null)
     this.isOpen = false
     this.onToggle()
+    // 焦点を、押したボタンに戻す
+    const buttons = [...document.querySelectorAll<HTMLElement>('[data-volume]')]
+    buttons.find((b) => b.dataset.volume === this.volume?.id)?.focus()
+  }
+
+  private receive(update: CityUpdate): void {
+    this.model?.receive(update)
+    if (update.state !== 'scanning') this.requested = false
   }
 
   /** leftは、メニューの分として左に空ける幅。 */
@@ -168,7 +187,7 @@ export class CityScreen {
   private reservedAreas(left: number): [number, number, number, number][] {
     const { width, height, narrow } = this.view.camera
     const areas: [number, number, number, number][] = [
-      [left, 0, narrow ? width : left + Math.min(520, width * 0.5), narrow ? 118 : 124],
+      [left, 0, narrow ? width : left + Math.min(520, width * 0.5), this.headBottom],
       [width - 190, 0, width, 72]
     ]
     if (this.right) areas.push([width - this.right - 8, 60, width, height])
@@ -190,23 +209,29 @@ export class CityScreen {
       if (this.isOpen) return
       this.isOpen = true
       this.onToggle()
+      this.canvas.focus()
     }
     if (this.sample) {
       open()
       this.sampleWalk = new SampleWalk(name, listed.used, 0)
       return
     }
+    this.requested = true
     try {
       const start = await this.api.startCity(volume.id, wake)
       if (request !== this.request) return
-      if (start.status === 'asleep') return this.wakeDialog.showModal()
+      if (start.status === 'asleep') {
+        this.requested = false
+        return this.wakeDialog.showModal()
+      }
       open(start)
       this.run = start.run
       const early = this.early as CityUpdate | null
-      if (early?.run === start.run) this.model?.receive(early)
+      if (early?.run === start.run) this.receive(early)
     } catch (error) {
       console.error('街を始められない:', error)
       if (request !== this.request) return
+      this.requested = false
       open()
       this.model?.stop()
       this.failure = `${name} を調べられませんでした`
@@ -217,12 +242,11 @@ export class CityScreen {
   private stop(): void {
     this.request++
     this.run = this.sampleWalk = null
-    if (this.model?.state !== 'scanning') return
-    this.model.stop()
+    this.model?.stop()
     this.textAge = Infinity
-    if (!this.sample) {
-      this.api.stopCity().catch((error: unknown) => console.error('走査を止められない:', error))
-    }
+    if (!this.requested) return
+    this.requested = false
+    this.api.stopCity().catch((error: unknown) => console.error('走査を止められない:', error))
   }
 
   private select(id: number | null): void {
@@ -255,15 +279,20 @@ export class CityScreen {
     const note = this.failure ?? notes[state]
     if (this.note.textContent !== note) this.note.textContent = note // 読み上げを、変わったときだけにする
 
+    this.headBottom = this.note.getBoundingClientRect().bottom + 8
     const scanning = state === 'scanning'
-    const again = scanning ? '調べるのをやめる' : 'もう一度調べる'
+    const again = scanning ? STOP_LABEL : AGAIN_LABEL
     if (this.again.textContent !== again) this.again.textContent = again
-    this.info.textContent = scanning
-      ? this.growingName(model)
-      : this.view.selectedId === null && model.towers.length
-        ? 'ビルを押すと、中身が分かります'
-        : ''
+    this.info.textContent = this.infoText(model)
     this.showDetail(model)
+  }
+
+  /** いちばん下の1行。狭い窓では、選んだビルの欄と重なるので出さない。 */
+  private infoText(model: CityModel): string {
+    const selected = this.view.selectedId !== null
+    if (selected && !this.wide.matches) return ''
+    if (model.state === 'scanning') return this.growingName(model)
+    return selected || !model.towers.length ? '' : 'ビルを押すと、中身が分かります'
   }
 
   /** 今、大きくなっているビルの1つ。 */

@@ -31,9 +31,10 @@ function setUp() {
     walks.push({ root, used, send, exit, end })
     return end
   }
-  const service = new CityService(launch)
+  const local = ['C:', 'D:']
+  const service = new CityService(launch, () => local)
   const ids = service.mark([disk(0, 'C:'), disk(1, 'D:', true)]).map((d) => d.volumes[0]!.id)
-  return { service, walks, c: ids[0]!, d: ids[1]! }
+  return { service, walks, local, c: ids[0]!, d: ids[1]! }
 }
 
 describe('街の走査の依頼', () => {
@@ -57,6 +58,13 @@ describe('街の走査の依頼', () => {
     expect(service.start(marked!.volumes[0]!.id, false, () => {}).status).toBe('started')
     service.mark([])
     expect(() => service.start(marked!.volumes[0]!.id, false, () => {})).toThrow()
+  })
+
+  it('同じ名前がネットワークドライブに替わっていたら、調べない', () => {
+    const { service, walks, local, c } = setUp()
+    local.shift()
+    expect(() => service.start(c, false, () => {})).toThrow('つながっていない')
+    expect(walks).toHaveLength(0)
   })
 
   it('休止中のディスクは、起こしてよいと答えたときだけ調べる', () => {

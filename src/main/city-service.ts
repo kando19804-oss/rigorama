@@ -24,7 +24,11 @@ export class CityService {
   private end: (() => void) | null = null
   private runs = 0
 
-  constructor(private readonly launch: LaunchWalk) {}
+  constructor(
+    private readonly launch: LaunchWalk,
+    /** 今つながっている、このPCのドライブ名。 */
+    private readonly localDrives: () => string[]
+  ) {}
 
   /** 画面に出すドライブに、街を見るときに渡す印を付ける。 */
   mark<T extends DiskStatus & { number: number }>(disks: readonly T[]): (T & MarkedDisk)[] {
@@ -44,6 +48,8 @@ export class CityService {
     const mayWake = bool(wake, 'wake')
     const target = typeof id === 'string' ? this.targets.get(id) : undefined
     if (!target) throw new Error('選んだドライブがない')
+    // 一覧を出した後で、同じ名前がネットワークドライブに替わっていることがある
+    if (!this.localDrives().includes(target.drive)) throw new Error('選んだドライブがつながっていない')
     if (target.asleep && !mayWake) return { status: 'asleep' }
     this.stop()
     const run = ++this.runs

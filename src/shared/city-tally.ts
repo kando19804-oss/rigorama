@@ -10,8 +10,8 @@ const SPLIT_SHARE = 0.1
 /** 中の1つがこれより多くを占めていたら、分けずにその中を見る。 */
 const DOMINANT_SHARE = 0.9
 const MAX_LARGEST = 5
-/** 「中の大きいもの」のために名前を渡す、ファイルの大きさの下限(バイト)。小さいものは、渡さなくてよい。 */
-export const NAMED_FILE_SIZE = 2 ** 20
+/** 「中の大きいもの」に出す大きさの下限(バイト)。これより小さいファイルは、名前を渡さなくてよい。 */
+export const NAMED_SIZE = 2 ** 20
 
 export const ROOT_BLOCK_NAME = 'ドライブ直下'
 export const REST_NAME = 'その他'
@@ -134,7 +134,8 @@ export class CityTally {
     const ids = new Map(this.blocks.map((b, i) => [b, i]))
     const buildings: CityBuilding[] = []
     for (const [block, id] of ids) {
-      this.considerInside([block], null)
+      if (block.locked) block.whole ??= this.build(null)
+      else this.considerInside([block], null)
       buildings.push(...this.standing(block, id))
     }
     const blocks = [...ids].map(([b, id]) => ({
@@ -215,6 +216,7 @@ export class CityTally {
         for (const child of f.children) if (child !== path[i + 1]) collect(child)
       })
     }
+    if (block.whole) add(block.whole, 'locked', { folder: block, loose: false })
     collectInside([block])
 
     const size = found.reduce((left, b) => left - b.size, block.size)
@@ -291,6 +293,6 @@ function largestOf(items: Iterable<CityItem>): CityItem[] {
 }
 
 function contents({ folder: f, loose }: Part): CityItem[] {
-  const folders = loose ? [] : f.children.filter((c) => c.size > 0)
+  const folders = loose ? [] : f.children.filter((c) => c.size >= NAMED_SIZE)
   return largestOf([...folders, ...f.own.named]).map(({ name, size }) => ({ name, size }))
 }

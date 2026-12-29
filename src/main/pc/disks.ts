@@ -157,6 +157,11 @@ export class DiskMonitor {
     this.publish()
   }
 
+  /** 今つながっている、このPCのドライブ名。ディスクには触れない。 */
+  localDrives(): string[] {
+    return (this.io ??= this.openIo()).list().drives
+  }
+
   /** 返事の来ない読み取りが残っているか。残っていると、アプリがふつうには終われない。 */
   get stuck(): boolean {
     return this.waiting.size > 0

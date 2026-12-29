@@ -82,10 +82,19 @@ describe('街の配置', () => {
     const [placed] = planBlocks([block(0, 4)], 4)
     const tall = takePlot(placed!, 0, null, false, () => 0)
     const before = { ...tall }
-    for (let id = 1; id < 60; id++) takePlot(placed!, id, null, false, (other) => (other === 0 ? 5 : 0.1))
+    for (let id = 1; id < 30; id++) takePlot(placed!, id, null, false, (other) => (other === 0 ? 5 : 0.1))
     expect(new Set(placed!.plots.map((p) => p.building)).size).toBe(placed!.plots.length)
     expectApart(placed!.plots, 2)
     expect(tall).toEqual(before)
+  })
+
+  it('敷地を分け合い続けても、一部だけが見えないほど細くならない', () => {
+    for (const heights of [() => 0.5, (id: number) => (id % 5 ? 0.5 : 0.05)]) {
+      const [placed] = planBlocks([block(0, 4)], 4)
+      for (let id = 0; id < 80; id++) takePlot(placed!, id, null, false, heights)
+      const areas = placed!.plots.map((p) => p.width * p.depth)
+      expect(Math.max(...areas) / Math.min(...areas)).toBeLessThanOrEqual(8)
+    }
   })
 })
 
@@ -104,6 +113,26 @@ describe('街の動き', () => {
     run(model, 6.2)
     expect(model.towers).toHaveLength(300)
     expect(model.waiting).toBe(0)
+  })
+
+  it('見つかり続けている間も、たまった分を遅らせない', () => {
+    const model = new CityModel(drive)
+    const found = Array.from({ length: 300 }, (_, i) => building(i, GB / 4))
+    for (let i = 0; i < 9 * 7; i++) {
+      model.receive(update([...found, ...Array.from({ length: i }, (_, j) => building(1000 + j, GB / 4))]))
+      run(model, 0.15)
+    }
+    expect(model.waiting).toBeLessThan(5)
+  })
+
+  it('長い走査の終わりごろに、動きを減らす設定に変えても、できあがった高さになる', () => {
+    const model = new CityModel(drive)
+    model.receive(update([building(1, GB)]))
+    run(model, 90)
+    model.receive(update([building(1, GB), building(2, GB)], { state: 'done' }))
+    run(model, 0.2)
+    model.stepStill()
+    for (const t of model.towers) expect(model.shownHeight(t)).toBeCloseTo(model.heightOf(GB))
   })
 
   it('柵と「その他」は、ビルの後に出す', () => {
@@ -168,7 +197,9 @@ describe('街の動き', () => {
     run(model, 2)
     model.stop()
     model.receive(update([...found, building(999, 50 * GB)], { state: 'done' }))
-    run(model, 1.5)
+    run(model, 1.2)
+    expect(model.waiting).toBe(0)
+    run(model, 2)
     expect(model.state).toBe('stopped')
     expect(model.towers).toHaveLength(80)
     expect(model.settledAt).not.toBeNull()
@@ -277,7 +308,7 @@ describe('街の図', () => {
       view.draw(model, 1, true)
     }
     expect(texts).toContain('Users')
-    const allowed = /^(Users|Windows|Program Files( \(x86\))?|ProgramData|ドライブ直下|\$Recycle\.Bin|PerfLogs|System32|WinSxS|Installer|SoftwareDistribution|AppData|Common Files|Microsoft|WindowsApps|Package Cache|hiberfil\.sys|pagefile\.sys|(フォルダー|街区) \d+|空き .+|[\d.]+ (KB|MB|GB))$/
+    const allowed = /^(Users|Windows|Program Files( \(x86\))?|ProgramData|ドライブ直下|\$Recycle\.Bin|PerfLogs|System Volume Information|Recovery|System32|WinSxS|Installer|SoftwareDistribution|AppData|Common Files|Microsoft|WindowsApps|Package Cache|hiberfil\.sys|pagefile\.sys|(フォルダー|街区) \d+|空き .+|[\d.]+ (KB|MB|GB))$/
     expect([...new Set(texts)].filter((text) => !allowed.test(text))).toEqual([])
   })
 

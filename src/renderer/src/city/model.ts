@@ -1,11 +1,21 @@
 import type { CityBuilding, CityState, CityUpdate } from '../../../shared/city'
 import { clamp } from '../color'
 import { easeOut, easeOutBack } from '../scene/geometry'
-import { citySide, planBlocks, takePlot, type Area, type PlacedBlock, type Plot } from './plan'
+import {
+  citySide,
+  ISLAND_HALF,
+  planBlocks,
+  takePlot,
+  type Area,
+  type PlacedBlock,
+  type Plot
+} from './plan'
 
 /** 使用量のすべてが1棟に入ったときの高さ。ここからの割合の平方根で、低くする。 */
 const FULL_HEIGHT = 8.4
 const MIN_HEIGHT = 0.035
+/** 柵は、敷地を分け合うときに、このくらいの高さのビルと同じに扱う。 */
+const FENCE_WEIGHT = 0.5
 
 /** 何もない島を見せてから、街区を区切り始めるまで(秒)。 */
 const BLOCKS_AFTER = 0.7
@@ -75,9 +85,12 @@ export class CityModel {
   private nextBirth = BUILDINGS_AFTER
   private gap = BUILDING_GAP
   private blocksAt = 0
+  private readonly fullHeight: number
 
   constructor(readonly drive: CityDrive) {
     this.side = citySide(drive.used / drive.total)
+    // 空きの多いドライブは街が狭い。高さも抑えて、ビルが針のように細く見えないようにする
+    this.fullHeight = FULL_HEIGHT * Math.sqrt(this.side / (ISLAND_HALF * 2))
   }
 
   /** 数え終わった容量とファイル数。 */
@@ -135,6 +148,7 @@ export class CityModel {
       this.nextBirth = Math.max(this.nextBirth, this.time - 0.1) + this.gap
       this.raise(this.queue.shift()!)
     }
+    if (!this.queue.length) this.gap = BUILDING_GAP
     for (const t of this.towers) {
       const { area, plot } = t
       const move = 1 - Math.exp(-seconds * 6)
@@ -165,7 +179,7 @@ export class CityModel {
       return
     }
     if (this.settledAt !== null && !this.queue.length) return
-    this.time = Math.max(this.time, this.blocksAt + 60) // どの動きも、とうに終わったことにする
+    this.time = Math.max(this.time, this.blocksAt) + 60 // どの動きも、とうに終わったことにする
     for (const building of this.queue.splice(0)) this.raise(building, 0)
     for (const t of this.towers) {
       t.height = this.goal(t)
@@ -192,7 +206,7 @@ export class CityModel {
 
   heightOf(size: number): number {
     if (size <= 0) return 0
-    return Math.max(MIN_HEIGHT, FULL_HEIGHT * Math.sqrt(clamp(size / this.drive.used)))
+    return Math.max(MIN_HEIGHT, this.fullHeight * Math.sqrt(clamp(size / this.drive.used)))
   }
 
   private goal({ building }: Tower): number {
@@ -208,7 +222,7 @@ export class CityModel {
     this.queue = this.queue
       .map((b) => latest.get(b.id) ?? b)
       .sort((a, b) => last(a) - last(b) || order(a) - order(b))
-    this.gap = Math.min(BUILDING_GAP, QUEUE_TIME / this.queue.length)
+    this.gap = Math.min(this.gap, QUEUE_TIME / this.queue.length) // 見つかり続けても、遅くしない
   }
 
   private raise(queued: CityBuilding, bornAt = this.time): void {
@@ -218,8 +232,7 @@ export class CityModel {
     const near = building.near === null ? null : (this.standing.get(building.near)?.plot ?? null)
     const heightOf = (id: number): number => {
       const other = this.standing.get(id)
-      // 柵の敷地は狭くしない
-      return !other || other.building.kind === 'locked' ? Infinity : this.goal(other)
+      return !other || other.building.kind === 'locked' ? FENCE_WEIGHT : this.goal(other)
     }
     const plot = takePlot(block, building.id, near, building.kind === 'rest', heightOf)
     const { x, z, width, depth } = plot
@@ -231,7 +244,6 @@ export class CityModel {
 
   private isSettling(): boolean {
     if (this.state === 'scanning' || this.queue.length || this.time < BUILDINGS_AFTER) return false
-    if (this.state === 'stopped') return true
     return this.towers.every((t) => this.time > t.bornAt + GROW_TIME && this.goal(t) - t.height < 0.04)
   }
 

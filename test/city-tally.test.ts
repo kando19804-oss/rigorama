@@ -5,8 +5,8 @@ const USED = 1_000_000
 const put = (tally: CityTally, to: Folder, size: number): void =>
   tally.addFiles(to, { size, count: 1, newest: size, named: [] })
 
-function town(): { tally: CityTally; block: Folder; add: (name: string, size: number, to?: Folder) => Folder } {
-  const tally = new CityTally(USED)
+function town(used = USED): { tally: CityTally; block: Folder; add: (name: string, size: number, to?: Folder) => Folder } {
+  const tally = new CityTally(used)
   const block = tally.addBlock('A')
   tally.open()
   const add = (name: string, size: number, to = block): Folder => {
@@ -112,15 +112,33 @@ describe('大きいビルを分ける', () => {
   })
 })
 
+describe('読めない最上位のフォルダー', () => {
+  it('街区そのものを、読めない1棟にする', () => {
+    const { tally, block } = town()
+    tally.lock(block)
+    expect(tally.read().buildings).toMatchObject([{ kind: 'locked', name: 'A', size: 0, block: 0 }])
+    expect(tally.read().buildings).toHaveLength(1)
+  })
+})
+
 describe('中の大きいもの', () => {
   it('フォルダーと大きいファイルを混ぜて、大きい順に5つまで', () => {
-    const { tally, block } = town()
+    const { tally, block } = town(1e12)
+    const MB = 2 ** 20
     const f = tally.addFolder(block, 'mix')
-    for (const [name, size] of [['a', 5], ['b', 50], ['c', 20], ['d', 30]] as const) put(tally, tally.addFolder(f, name), size)
-    const named = [{ name: 'movie', size: 40 }, { name: 'clip', size: 10 }]
-    tally.addFiles(f, { size: 50, count: 2, newest: 7, named })
+    for (const [name, size] of [['a', 5], ['b', 50], ['c', 20], ['d', 30]] as const) put(tally, tally.addFolder(f, name), size * MB)
+    const named = [{ name: 'movie', size: 40 * MB }, { name: 'clip', size: 10 * MB }]
+    tally.addFiles(f, { size: 50 * MB, count: 2, newest: 7, named })
     const [building] = tally.read().buildings
     expect(building!.largest.map((i) => i.name)).toEqual(['b', 'movie', 'd', 'c', 'clip'])
-    expect(building!.newest).toBe(50)
+    expect(building!.newest).toBe(50 * MB)
+  })
+
+  it('小さいフォルダーは出さない。名前を渡されない小さいファイルより、大きく見えるため', () => {
+    const { tally, block } = town()
+    const f = tally.addFolder(block, 'mix')
+    put(tally, tally.addFolder(f, 'old'), 5000)
+    put(tally, f, 90 * 900 * 1024)
+    expect(tally.read().buildings.flatMap((b) => b.largest)).toEqual([])
   })
 })
