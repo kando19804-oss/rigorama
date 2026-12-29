@@ -1,5 +1,6 @@
 import { DEVICE_KINDS, KIND_LABELS, LAYERS, type Layer } from '../../shared/network'
 import type { DeviceEdit } from '../../shared/saved'
+import { ConfirmDialog } from './confirm'
 import { create, element } from './dom'
 import { isExternal, pathToTop, type SceneModel, type SceneNode } from './scene/model'
 
@@ -20,6 +21,7 @@ export class EditPanel {
   private readonly parent = element<HTMLSelectElement>('edit-parent')
   private readonly resetButton = element<HTMLButtonElement>('edit-reset')
   private readonly removeButton = element<HTMLButtonElement>('edit-remove')
+  private readonly confirm = new ConfirmDialog()
   private id: string | null = null
   private shown = ''
 
@@ -43,10 +45,18 @@ export class EditPanel {
     )
     this.parent.addEventListener('change', edit(() => ({ parent: this.parent.value || undefined })))
     this.resetButton.addEventListener('click', () => {
-      if (this.id !== null) handlers.onReset(this.id)
+      const { id } = this
+      if (id === null) return
+      const note = 'この機器で直した名前、種類、つなぎ方、場所が消え、直す前に戻ります。取り消せません。'
+      const title = `「${this.label()}」を元に戻しますか？`
+      this.confirm.ask({ title, note, action: '元に戻す' }, () => handlers.onReset(id))
     })
     this.removeButton.addEventListener('click', () => {
-      if (this.id !== null) handlers.onRemove(this.id)
+      const { id } = this
+      if (id === null) return
+      const note = '付けた名前や、つなぎ方も消えます。取り消せません。'
+      const title = `「${this.label()}」を消しますか？`
+      this.confirm.ask({ title, note, action: '消す' }, () => handlers.onRemove(id))
     })
   }
 
@@ -84,6 +94,11 @@ export class EditPanel {
     this.parent.value = confirmed && parent !== null ? parent : ''
     this.resetButton.disabled = !edited
     this.removeButton.hidden = !added
+  }
+
+  /** 確かめる窓に出す名前。欄を空にした直後は、種類の名前にする。 */
+  private label(): string {
+    return this.name.value.trim() || this.kind.selectedOptions[0]?.text || '機器'
   }
 
   /** 入力の途中の名前を確定する。欄から離れると、changeが届いて保存される。 */
