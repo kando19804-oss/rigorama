@@ -32,6 +32,9 @@ const MIN_LOOK_HEIGHT = 0.12
 /** 夜空へ光を振るカジノの、高さの下限と数。 */
 const BEAM_HEIGHT = 1
 const MAX_BEAMS = 2
+/** 道路を走る光の間隔の下限と、同じ場所を1秒に通る数の上限。 */
+const LIGHT_GAP = 1.5
+const MAX_PASSES = 2
 /** 動きを止めた図で使う時刻(秒)。 */
 const STILL_TIME = 7
 /** 細かい所まで描く街区の数。広いものから順に数え、残りは、名前、敷地の区切り、道路の光を省く。 */
@@ -70,6 +73,8 @@ export class CityView {
   private readonly painter: Painter
   private readonly looks: CityLooks
   private hitAreas: HitArea[] = []
+  /** いちばん高いカジノの看板の場所。名札を重ねない。 */
+  private chiefSign: Box | null = null
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -114,7 +119,7 @@ export class CityView {
     })
     const giants = casinos.filter((t) => t.height > BEAM_HEIGHT)
     if (this.selectedId === null) this.drawBeams(model, giants.slice(0, MAX_BEAMS), still)
-    this.looks.chiefSign = null
+    this.chiefSign = null
     const depth = ({ area }: Tower): number => camera.project([area.x, 0, area.z])[2]
     const towers = [...model.towers].sort((a, b) => depth(a) - depth(b))
     const tops = new Map<Tower, Point>()
@@ -276,15 +281,18 @@ export class CityView {
     b: PlacedBlock,
     busy: boolean,
     colors: readonly Rgb[],
-    count: number
+    most: number
   ): void {
     const { camera, painter } = this
     const [width, depth] = [b.width + ROAD / 2, b.depth + ROAD / 2]
     const [left, top] = [b.x - width / 2, b.z - depth / 2]
     const around = 2 * (width + depth)
     const bright = busy || colors.length > 1
+    // 小さい街区でも、同じ場所を通る光は1秒に2つまでにする
+    const count = Math.min(most, Math.max(1, Math.floor(around / LIGHT_GAP)))
+    const speed = Math.min(busy ? 3 : 0.7, (MAX_PASSES * around) / count)
     for (let i = 0; i < count; i++) {
-      let at = (time * (busy ? 3 : 0.7) + (i / count) * around + (b.x + ISLAND_HALF) * 3) % around
+      let at = (time * speed + (i / count) * around + (b.x + ISLAND_HALF) * 3) % around
       let [x, z] = [left, top]
       if (at < width) x += at
       else if ((at -= width) < depth) [x, z] = [left + width, top + at]
@@ -397,7 +405,7 @@ export class CityView {
     const heat = still ? 0 : t.heat
     const edge = rgba(lighten(color, heat * 0.8), 0.98)
     painter.polygon(roof, face(lighten(color, heat * 0.6), genre ? 0.42 : 0.6, 0.9), edge, heat > 0.3 ? 2 : 1.2)
-    const peak = (genre && this.looks.drawRoof(genre, site)) ?? Infinity
+    const topping = genre && this.looks.drawRoof(genre, site)
     g.globalAlpha = 1
     if (heat > 0.3 && tall) {
       const center = camera.project([area.x, height, area.z])
@@ -409,8 +417,12 @@ export class CityView {
       const center = camera.project([area.x, height * 0.6, area.z])
       painter.glow(center, color, (1 + (1 - flash) * 2.6) * camera.scale, flash * 0.9)
     }
-    const top: Point = [middle[0], Math.min(peak, ...roof.map((p) => p[1]))]
+    const top: Point = [middle[0], Math.min(topping?.top ?? Infinity, ...roof.map((p) => p[1]))]
     this.addHitArea(building.id, [...base, ...roof, top], 3)
+    if (topping?.sign) {
+      this.hitAreas.push({ id: building.id, box: topping.sign })
+      if (chief) this.chiefSign = topping.sign
+    }
     return top
   }
 
@@ -532,7 +544,7 @@ export class CityView {
     const { g, camera } = this
     const { width, height, narrow, margins } = camera
     const used = [...this.reserved]
-    if (this.looks.chiefSign) used.push(this.looks.chiefSign)
+    if (this.chiefSign) used.push(this.chiefSign)
     const isSelected = (t: Tower): boolean => t.building.id === this.selectedId
     const hasLabel = (t: Tower): boolean =>
       isSelected(t) ||

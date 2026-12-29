@@ -195,7 +195,7 @@ export class SampleWalk {
     for (const b of blocks) {
       if (b.root) {
         this.tally.addRootBlock()
-        for (const i of b.items) this.tally.addRootFile(i.name, i.gb * GB, 0)
+        for (const i of b.items) this.tally.addRootFile(i.name, i.gb * GB, 0, i.genre)
         continue
       }
       const folder = this.tally.addBlock(b.name)
@@ -229,7 +229,7 @@ export class SampleWalk {
     const progress = all ? 1 : Math.min(1, this.time / this.seconds)
     for (const g of this.growing) this.count(g, progress)
     this.done = progress === 1
-    return { ...this.tally.read(), run: this.run, state: this.done ? 'done' : 'scanning' }
+    return { ...this.tally.read(this.done), run: this.run, state: this.done ? 'done' : 'scanning' }
   }
 
   private count(g: Growing, progress: number): void {

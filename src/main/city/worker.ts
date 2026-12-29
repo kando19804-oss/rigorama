@@ -22,7 +22,7 @@ const REPORT_INTERVAL = 150
 async function run({ root, used }: WalkRequest): Promise<void> {
   const tally = new CityTally(used)
   const report = (state: CityState): void =>
-    process.parentPort.postMessage({ ...tally.read(), state } satisfies WalkReport)
+    process.parentPort.postMessage({ ...tally.read(state !== 'scanning'), state } satisfies WalkReport)
   const timer = setInterval(() => report('scanning'), REPORT_INTERVAL)
   const isThere = (): Promise<boolean> => statfs(root).then(() => true, () => false)
   let finished = true

@@ -39,6 +39,13 @@ export interface Site {
   time: number
 }
 
+/** 屋上に足したもの。topは、画面での上の端。 */
+export interface Topping {
+  top: number
+  /** カジノの看板の場所。ビルより広いことがある。 */
+  sign?: SignBox
+}
+
 /** 地面と平行な四角形の角。奥の左から時計回り。 */
 export type Corners = (x: number, z: number, halfWidth: number, halfDepth: number, y?: number) => Projected[]
 
@@ -97,26 +104,24 @@ export class CityLooks {
     draw[genre].call(this, site)
   }
 
-  /** 屋上に足す。足したものの、画面での上の端を返す。屋上より上に出なければnull。 */
-  drawRoof(genre: Genre, site: Site): number | null {
+  /** 屋上に足す。屋上より上に出なければnullを返す。 */
+  drawRoof(genre: Genre, site: Site): Topping | null {
     switch (genre) {
       case 'game':
         return this.casinoSign(site)
       case 'music':
-        return this.record(site)
+        this.record(site)
+        return null
       case 'docs':
-        return this.penthouse(site)
+        return { top: this.penthouse(site) }
       case 'tool':
-        return this.chimneys(site)
+        return { top: this.chimneys(site) }
       case 'store':
-        return this.gable(site)
+        return { top: this.gable(site) }
       case 'video':
         return null
     }
   }
-
-  /** いちばん高いカジノの看板の場所。名札を重ねないために使う。 */
-  chiefSign: SignBox | null = null
 
   private columns(wall: Wall, width: number, min: number, max: number): number {
     return clamp(Math.round((wall.half * this.camera.scale) / width), min, max)
@@ -163,14 +168,13 @@ export class CityLooks {
     }
   }
 
-  private casinoSign(site: Site): number | null {
+  private casinoSign(site: Site): Topping | null {
     const { id, color, area, height, halfWidth, halfDepth, chief, time } = site
     if (height < SIGN_HEIGHT) return null
     const at = this.camera.project([area.x, height, area.z])
     const width = (halfWidth + halfDepth) * this.camera.scale
-    const box = this.neon.sign({ id, at, color, width, chief }, time)
-    if (chief) this.chiefSign = box
-    return box[1]
+    const sign = this.neon.sign({ id, at, color, width, chief }, time)
+    return { top: sign[1], sign }
   }
 
   /** 映画館。広い壁に大きなスクリーン、もう片方にフィルム。 */
@@ -264,7 +268,7 @@ export class CityLooks {
   }
 
   /** 屋上で回るレコード。 */
-  private record({ area, height, halfWidth, halfDepth, color, time }: Site): null {
+  private record({ area, height, halfWidth, halfDepth, color, time }: Site): void {
     const { painter, camera } = this
     const { g } = painter
     const [x, y] = camera.project([area.x, height, area.z])
@@ -281,7 +285,6 @@ export class CityLooks {
     const [dx, dy] = [Math.cos(time * 1.4) * radius, Math.sin(time * 1.4) * radius * camera.tilt]
     const shineLine: Spot[] = [[x + dx * 0.3, y + dy * 0.3], [x + dx, y + dy]]
     painter.segments(shineLine, rgba(lighten(color, 0.7), 0.95), 1.6)
-    return null
   }
 
   /** オフィスビル。白い窓が、すき間なく並ぶ。 */

@@ -138,7 +138,7 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
         else if (real === 'file') files.push(name)
       })
     )
-    if (job.folder) tally.inspectNames(job.folder, files)
+    if (job.folder) tally.inspectNames(job.folder, files, folders)
     for (const name of folders) {
       const shown = cleanText(name) ?? UNREADABLE_NAME
       const folder = job.folder ? tally.addFolder(job.folder, shown) : tally.addBlock(shown)
@@ -162,11 +162,11 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
           const file = await measure(join(job.path, name))
           if (!file) return
           const shown = (): string => cleanText(name) ?? UNREADABLE_NAME
-          if (!job.folder) return tally.addRootFile(shown(), file.size, file.newest)
+          const genre = genreOfFile(job.folder?.place ?? 'open', name, file.size)
+          if (!job.folder) return tally.addRootFile(shown(), file.size, file.newest, genre)
           sum.size += file.size
           sum.count++
           sum.newest = Math.max(sum.newest, file.newest)
-          const genre = genreOfFile(job.folder.place, name, file.size)
           if (genre) genres[GENRES.indexOf(genre)]! += file.size
           if (file.size >= NAMED_SIZE) sum.named.push({ name: shown(), size: file.size })
         })

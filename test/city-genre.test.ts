@@ -19,10 +19,13 @@ describe('フォルダーの場所', () => {
     expect(placeOf('music', 'game', ['Some Game', 'common'])).toBe('game')
   })
 
-  it('ゲームを作る道具が置くファイルがあれば、ゲームのフォルダーにする', () => {
-    expect(isGameFolder('open', ['play.exe', 'UnityPlayer.dll'])).toBe(true)
-    expect(isGameFolder('apps', ['editor.exe', 'readme.txt'])).toBe(false)
-    expect(isGameFolder('system', ['steam_api64.dll'])).toBe(false)
+  it('ゲームを作る道具が置くファイルとフォルダーがそろっていれば、ゲームのフォルダーにする', () => {
+    const files = ['play.exe', 'UnityPlayer.dll']
+    expect(isGameFolder('play', 'open', files, ['Play_Data'])).toBe(true)
+    expect(isGameFolder('play', 'open', files, ['movies'])).toBe(false) // ファイルだけが紛れている
+    expect(isGameFolder('play', 'open', ['play.exe'], ['Play_Data'])).toBe(false)
+    expect(isGameFolder('play', 'system', files, ['Play_Data'])).toBe(false)
+    expect(isGameFolder('Downloads', 'open', files, ['Play_Data', 'movies'])).toBe(false)
   })
 
   it('Windowsのフォルダーは、最上位にあるときだけ特別に扱う', () => {
@@ -41,8 +44,8 @@ describe('フォルダーの場所', () => {
 
 describe('ファイルの種類', () => {
   it('拡張子で見分ける。大文字でもよく、分からないものには付けない', () => {
-    const kinds = ['a.MP4', 'b.flac', 'c.tar.gz', 'd.Xlsx', 'e.pak', 'f.dll', 'g.jpg', 'h.sys', 'i.tibx'].map((name) => genreOfFile('open', name, MB))
-    expect(kinds).toEqual(['video', 'music', 'store', 'docs', 'game', 'tool', null, null, 'store'])
+    const kinds = ['a.MP4', 'b.flac', 'c.tar.gz', 'd.Xlsx', 'e.pak', 'f.dll', 'g.jpg', 'h.sys', 'i.tibx', 'j.avhdx'].map((name) => genreOfFile('open', name, MB))
+    expect(kinds).toEqual(['video', 'music', 'store', 'docs', 'game', 'tool', null, null, 'store', 'store'])
   })
 
   it('拡張子のないファイルや、おかしな名前で取り違えない', () => {
@@ -51,7 +54,9 @@ describe('ファイルの種類', () => {
     }
   })
 
-  it('.tsは、大きければ動画、小さければプログラム', () => {
+  it('.tsと.mtsは、大きければ動画、小さければプログラム', () => {
+    expect(genreOfFile('open', 'camera.MTS', 900 * MB)).toBe('video')
+    expect(genreOfFile('open', 'index.d.mts', 2000)).toBeNull()
     expect(genreOfFile('open', 'recording.ts', 900 * MB)).toBe('video')
     expect(genreOfFile('open', 'index.ts', 2000)).toBeNull()
   })
@@ -115,11 +120,28 @@ describe('種類の集計', () => {
     expect(found.sort()).toEqual([['files', 'all', 'store'], ['folder', 'films', 'video'], ['folder', 'songs', 'music']])
   })
 
+  it('調べ終わったら、調べた順番に引きずられずに決め直す', () => {
+    const last = (order: readonly ['video' | 'docs', number][]): string | null => {
+      const tally = new CityTally(1_000_000)
+      const block = tally.addBlock('A')
+      tally.open()
+      const folder = tally.addFolder(block, 'mix')
+      for (const [genre, size] of order) {
+        put(tally, folder, size, genre)
+        tally.read()
+      }
+      return tally.read(true).buildings[0]!.genre?.name ?? null
+    }
+    expect(last([['video', 55_000], ['docs', 45_000]])).toBeNull()
+    expect(last([['docs', 45_000], ['video', 55_000]])).toBeNull()
+    expect(last([['docs', 35_000], ['video', 65_000]])).toBe('video')
+  })
+
   it('ドライブ直下のファイルにも付ける。休止状態のファイルには付けない', () => {
     const tally = new CityTally(1_000_000)
     tally.addRootBlock()
-    tally.addRootFile('hiberfil.sys', 5000, 0)
-    tally.addRootFile('backup.vhdx', 5000, 0)
+    tally.addRootFile('hiberfil.sys', 5000, 0, null)
+    tally.addRootFile('backup.vhdx', 5000, 0, 'store')
     tally.open()
     expect(tally.read().buildings.map((b) => b.genre?.name ?? null)).toEqual([null, 'store'])
   })

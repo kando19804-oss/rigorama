@@ -23,12 +23,12 @@ const GAME_FOLDERS = new Set([
 /** Windowsが使う、最上位のフォルダー。 */
 const SYSTEM_FOLDERS = new Set([
   ...['windows', 'windows.old', '$windows.~bt', '$windows.~ws', '$winreagent', '$recycle.bin'],
-  ...['system volume information', 'recovery', 'perflogs', 'msocache', 'config.msi']
+  ...['system volume information', 'perflogs', 'msocache', 'config.msi']
 ])
 const APP_FOLDERS = new Set(['program files', 'program files (x86)'])
-/** ゲームを作る道具や、Steamが置くファイル。これがあるフォルダーは、中もすべてゲームと見なす。 */
-const GAME_FILES = new Set([
-  ...['unityplayer.dll', 'gameassembly.dll', 'steam_api.dll', 'steam_api64.dll', 'steam_appid.txt']
+/** いろいろなものを置くフォルダー。ゲームが混ざっていても、全体をゲームとは見なさない。 */
+const MIXED_FOLDERS = new Set([
+  ...['downloads', 'desktop', 'documents', 'onedrive', 'temp', 'ダウンロード', 'デスクトップ', 'ドキュメント']
 ])
 
 /** parentsは、すぐ上から順に並べた、上のフォルダーの名前。最上位なら空。 */
@@ -48,23 +48,35 @@ export function placeOf(name: string, above: Place | null, parents: readonly str
   return isUserApps ? 'apps' : above
 }
 
-/** じかに置かれたファイルの名前から、ゲームのフォルダーだと分かるか。 */
-export const isGameFolder = (place: Place, files: readonly string[]): boolean =>
-  place !== 'system' && files.some((name) => GAME_FILES.has(name.toLowerCase()))
+/**
+ * じかに置かれたものの名前から、ゲームが入っているフォルダーだと分かるか。
+ * ゲームを作る道具(Unity)は、決まった名前のファイルと「ゲーム名_Data」のフォルダーを、必ず並べて置く。
+ */
+export const isGameFolder = (
+  name: string,
+  place: Place,
+  files: readonly string[],
+  folders: readonly string[]
+): boolean =>
+  place !== 'system' &&
+  !MIXED_FOLDERS.has(name.toLowerCase()) &&
+  files.some((file) => file.toLowerCase() === 'unityplayer.dll') &&
+  folders.some((folder) => folder.toLowerCase().endsWith('_data'))
 
 const EXTENSIONS: Record<Genre, string> = {
   game: 'pak ucas utoc uasset vpk bsa ba2 rpf forge pck wad unity3d assets ress',
-  video: 'mp4 mkv mov avi wmv webm m4v mpg mpeg m2ts mts vob flv',
+  video: 'mp4 mkv mov avi wmv webm m4v mpg mpeg ts m2ts mts vob flv',
   music: 'mp3 flac wav m4a aac ogg wma opus aif aiff mid dsf als flp',
   docs: 'pdf doc docx xls xlsx xlsm ppt pptx odt ods odp rtf txt csv one pst eml',
   tool: 'exe dll msi msix appx',
-  store: 'zip 7z rar tar gz xz zst cab iso img wim esd vhd vhdx vmdk vdi qcow2 tib tibx mrimg vbk vib gho'
+  store: 'zip 7z rar tar gz xz zst cab iso img wim esd vhd vhdx avhd avhdx vmdk vdi qcow2 tib tibx mrimg vbk vib gho'
 }
 const BY_EXTENSION = new Map(
   GENRES.flatMap((genre) => EXTENSIONS[genre].split(' ').map((name) => [name, genre] as const))
 )
-/** これより小さい.tsは、動画ではなくプログラムと見なす(バイト)。 */
-const MIN_VIDEO_TS = 2 ** 20
+/** 動画にもプログラムにも使われる拡張子。小さければプログラムと見なす。 */
+const SHARED_EXTENSIONS = new Set(['ts', 'mts'])
+const MIN_SHARED_VIDEO = 2 ** 20
 
 /** 中身は開かず、場所と名前と大きさだけで決める。分からなければnull。 */
 export function genreOfFile(place: Place, name: string, size: number): Genre | null {
@@ -72,8 +84,8 @@ export function genreOfFile(place: Place, name: string, size: number): Genre | n
   if (place === 'system') return null
   const dot = name.lastIndexOf('.')
   const extension = dot < 0 ? '' : name.slice(dot + 1).toLowerCase()
-  const genre =
-    extension === 'ts' ? (size >= MIN_VIDEO_TS ? 'video' : null) : (BY_EXTENSION.get(extension) ?? null)
+  const isProgram = SHARED_EXTENSIONS.has(extension) && size < MIN_SHARED_VIDEO
+  const genre = isProgram ? null : (BY_EXTENSION.get(extension) ?? null)
   return place === 'apps' && genre !== 'game' ? 'tool' : genre
 }
 

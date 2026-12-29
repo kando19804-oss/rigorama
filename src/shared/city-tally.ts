@@ -1,7 +1,6 @@
 import type { BuildingKind, CityBuilding, CityItem, CityTotals } from './city'
 import {
   addGenres,
-  genreOfFile,
   isGameFolder,
   mainGenre,
   NO_GENRES,
@@ -112,12 +111,11 @@ export class CityTally {
     this.rootBlock = this.addBlock(ROOT_BLOCK_NAME)
   }
 
-  addRootFile(name: string, size: number, newest: number): void {
+  addRootFile(name: string, size: number, newest: number, genre: Genre | null): void {
     if (!this.rootBlock) throw new Error('ドライブ直下の街区がない')
     const file = folder(name, this.rootBlock, true)
     adopt(this.rootBlock, file)
-    const genres = oneGenre(genreOfFile(file.place, name, size), size)
-    this.addFiles(file, { size, count: 1, newest, named: [], genres })
+    this.addFiles(file, { size, count: 1, newest, named: [], genres: oneGenre(genre, size) })
   }
 
   addFiles(to: Folder, { size, count, newest, named, genres }: FolderFiles): void {
@@ -135,9 +133,9 @@ export class CityTally {
     }
   }
 
-  /** じかに置かれたファイルの名前を見て、ゲームのフォルダーなら印を付ける。中のフォルダーを足す前に呼ぶ。 */
-  inspectNames(target: Folder, files: readonly string[]): void {
-    if (isGameFolder(target.place, files)) target.place = 'game'
+  /** じかに置かれたものの名前を見て、ゲームのフォルダーなら印を付ける。中のフォルダーを足す前に呼ぶ。 */
+  inspectNames(target: Folder, files: readonly string[], folders: readonly string[]): void {
+    if (isGameFolder(target.name, target.place, files, folders)) target.place = 'game'
   }
 
   /** 許可がないか、傷んでいて、中を読めなかった。 */
@@ -150,8 +148,11 @@ export class CityTally {
     this.ready = true
   }
 
-  /** 今の街。大きくなったものをビルにし、大きくなりすぎたビルを分ける。 */
-  read(): CityTotals {
+  /**
+   * 今の街。大きくなったものをビルにし、大きくなりすぎたビルを分ける。
+   * finalなら、ビルの種類を、これまでの種類に引きずられずに決め直す。
+   */
+  read(final = false): CityTotals {
     const size = this.blocks.reduce((sum, b) => sum + b.size, 0)
     const files = this.blocks.reduce((sum, b) => sum + b.files, 0)
     if (!this.ready) return { size, files, blocks: [], buildings: [] }
@@ -160,7 +161,7 @@ export class CityTally {
     for (const [block, id] of ids) {
       if (block.locked) block.whole ??= this.build(null)
       else this.considerInside([block], null)
-      buildings.push(...this.standing(block, id))
+      buildings.push(...this.standing(block, id, final))
     }
     const blocks = [...ids].map(([b, id]) => ({
       id,
@@ -220,13 +221,13 @@ export class CityTally {
   }
 
   /** 街区に建っているビル。どのビルにも入らない分は、「その他」の1棟にまとめる。 */
-  private standing(block: Folder, id: number): CityBuilding[] {
+  private standing(block: Folder, id: number, final: boolean): CityBuilding[] {
     const found: CityBuilding[] = []
     const add = (building: Building, kind: BuildingKind, part: Part): void => {
       const { folder: f, loose } = part
       const { size, count, newest, genres } = loose ? f.own : { ...f, count: f.files }
       const shown = kind === 'locked' ? { size: 0, files: 0, newest: 0 } : { size, files: count, newest }
-      const genre = kind === 'locked' ? null : mainGenre(genres, size, building.genre)
+      const genre = kind === 'locked' ? null : mainGenre(genres, size, final ? null : building.genre)
       building.genre = genre?.name ?? null
       found.push({ ...building, block: id, kind, name: f.name, ...shown, largest: contents(part), genre })
     }

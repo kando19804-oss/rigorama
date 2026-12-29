@@ -361,6 +361,20 @@ describe('街の図', () => {
     expect(fills()).toBeGreaterThan(1000)
   })
 
+  it('カジノは、ビルより広い看板を押しても選べる', () => {
+    const { view } = fakeView(new CityNames())
+    const model = new CityModel({ name: 'C:', used: 10 * GB, total: 11 * GB })
+    model.receive(update([building(1, 5 * GB, { genre: { name: 'game', share: 1 } })], { state: 'done' }))
+    model.stepStill()
+    view.resize(1280, 800, 1)
+    view.draw(model, 1, true)
+    const [tower] = model.towers
+    const [x, y] = view.camera.project([tower!.area.x, tower!.height, tower!.area.z])
+    const half = tower!.area.width * 0.38 * view.camera.scale
+    const reach = [...Array(400).keys()].filter((dx) => view.buildingAt(x + dx, y - 40) === 1).length
+    expect(reach).toBeGreaterThan(half * 1.2)
+  })
+
   it('ビルを押すと、手前のビルを選ぶ。何もない場所では選ばない', () => {
     const { view } = fakeView(new CityNames())
     const model = new CityModel({ name: 'C:', used: 10 * GB, total: 20 * GB })
