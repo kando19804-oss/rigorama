@@ -28,6 +28,12 @@ const api: RigoramaApi = {
   onCityUpdate: (listener) => {
     ipcRenderer.on(CHANNELS.cityUpdate, (_event, update) => listener(update))
   },
+  startProcesses: () => ipcRenderer.invoke(CHANNELS.startProcesses),
+  stopProcesses: () => ipcRenderer.invoke(CHANNELS.stopProcesses),
+  onProcessUpdate: (listener) => {
+    ipcRenderer.on(CHANNELS.processUpdate, (_event, update) => listener(update))
+  },
+  describeProcesses: (ids) => ipcRenderer.invoke(CHANNELS.describeProcesses, ids),
   loadCase: () => ipcRenderer.invoke(CHANNELS.loadCase),
   saveCase: (config) => ipcRenderer.invoke(CHANNELS.saveCase, config),
   loadView: () => ipcRenderer.invoke(CHANNELS.loadView),

@@ -2,6 +2,7 @@ import type { CityStart, CityUpdate } from './city'
 import type { MarkedDisk } from './disk'
 import type { Network } from './network'
 import type { CaseConfig, PcMetrics } from './pc'
+import type { ProcessDetail, ProcessUpdate } from './processes'
 import type { SavedNetwork } from './saved'
 import type { ScannedDevice, ScanResult } from './scan-result'
 import type { ViewSettings } from './view'
@@ -25,6 +26,10 @@ export const CHANNELS = {
   startCity: 'city:start',
   stopCity: 'city:stop',
   cityUpdate: 'city:update',
+  startProcesses: 'processes:start',
+  stopProcesses: 'processes:stop',
+  processUpdate: 'processes:update',
+  describeProcesses: 'processes:describe',
   loadView: 'app:load-view',
   saveView: 'app:save-view',
   startSensors: 'sensors:start',
@@ -84,6 +89,12 @@ export interface RigoramaApi {
   stopCity(): Promise<void>
   /** 走査の途中経過と結果を受け取る。 */
   onCityUpdate(listener: (update: CityUpdate) => void): void
+  /** 動いているプロセスを、1秒ごとに読み始める。初めの1回分を返す。 */
+  startProcesses(): Promise<ProcessUpdate>
+  stopProcesses(): Promise<void>
+  onProcessUpdate(listener: (update: ProcessUpdate) => void): void
+  /** 選んだ魚の説明文、会社名、サービス。idsは、ProcessStatusで受け取った印。 */
+  describeProcesses(ids: number[]): Promise<ProcessDetail>
   /** ケースの中の構成。 */
   loadCase(): Promise<CaseConfig>
   saveCase(config: CaseConfig): Promise<void>

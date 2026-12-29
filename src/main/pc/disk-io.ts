@@ -105,7 +105,8 @@ export function openDiskIo(): DiskIo {
 let waiting = 0
 const queue: (() => void)[] = []
 
-async function inBackground<T>(
+/** 返事が遅いことがある呼び出しを、アプリの本体を止めずに裏で待つ。 */
+export async function inBackground<T>(
   func: ReturnType<LibraryHandle['func']>,
   ...args: unknown[]
 ): Promise<T> {

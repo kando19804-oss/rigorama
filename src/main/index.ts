@@ -25,6 +25,7 @@ import { saveExport } from './export-file'
 import { JsonFile } from './json-file'
 import { DiskMonitor } from './pc/disks'
 import { PcMonitor } from './pc/monitor'
+import { ProcessMonitor, processSources } from './pc/processes'
 import { launchHelper, SensorHelper } from './pc/sensors'
 import { SavedStore } from './saved-store'
 import { ScanService } from './scan-service'
@@ -66,6 +67,10 @@ const sensors = new SensorHelper(launchHelper(helperPath), () => notify(CHANNELS
 const monitor = new PcMonitor(
   (metrics) => notify(CHANNELS.pcMetrics, metrics),
   () => sensors.read()
+)
+const processes = new ProcessMonitor(
+  (update) => notify(CHANNELS.processUpdate, update),
+  processSources(() => disks.localDrives())
 )
 const alerts = new DiskAlerts(showNotification)
 
@@ -203,6 +208,9 @@ function registerHandlers(): void {
     })
   )
   ipcMain.handle(CHANNELS.stopCity, () => cities.stop())
+  ipcMain.handle(CHANNELS.startProcesses, () => processes.start())
+  ipcMain.handle(CHANNELS.stopProcesses, () => processes.stop())
+  ipcMain.handle(CHANNELS.describeProcesses, (_event, ids: unknown) => processes.describe(ids))
   ipcMain.handle(CHANNELS.startSensors, () => sensors.start())
   ipcMain.handle(CHANNELS.stopSensors, () => sensors.stop())
   ipcMain.handle(CHANNELS.loadNotices, () => readData('third-party-notices.txt'))
@@ -302,13 +310,18 @@ function createWindow(): void {
   // 窓が見えない間は、ディスクの健康状態だけを見張る
   const startReading = (): void => {
     monitor.start()
+    processes.resume()
     disks.start('detail')
   }
   const stopReading = (): void => {
     monitor.stop()
+    processes.pause()
     disks.start('health')
   }
-  win.webContents.on('did-finish-load', startReading)
+  win.webContents.on('did-finish-load', () => {
+    processes.stop() // 読み込み直すと、水槽は閉じている
+    startReading()
+  })
   win.on('minimize', stopReading)
   win.on('restore', startReading)
   // Windowsの終了のほか、ほかのインストーラーが、アプリを閉じるように頼んできたときにも届く
@@ -318,6 +331,7 @@ function createWindow(): void {
     sensors.stop()
     scans.cancel()
     cities.stop()
+    processes.stop()
     if (!quitting) void tellResident()
   })
 

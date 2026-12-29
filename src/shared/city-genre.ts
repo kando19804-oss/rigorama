@@ -15,8 +15,8 @@ export const NO_GENRES: GenreSizes = GENRES.map(() => 0)
  */
 export type Place = 'game' | 'system' | 'apps' | 'open'
 
-/** ゲームを入れる場所として知られた名前。どこにあっても、中はすべてゲームと見なす。 */
-const GAME_FOLDERS = new Set([
+/** ゲームを入れる場所として知られた名前。どこにあっても、中はすべてゲームと見なす。水槽でも使う。 */
+export const GAME_FOLDERS: ReadonlySet<string> = new Set([
   ...['steamapps', 'steamlibrary', 'epic games', 'xboxgames', 'gog games', 'gog galaxy', 'ea games'],
   ...['origin games', 'riot games', 'rockstar games', 'ubisoft game launcher', 'battle.net', '.minecraft']
 ])
