@@ -216,6 +216,18 @@ export class SceneModel {
     return radius > 0 && radius < 7 ? radius : null
   }
 
+  /**
+   * いちばん新しい走査の輪が、出た時刻。まだならnull。
+   * 輪は階ごとに少しずれて出るので、1周のうちの1つ目だけを数える。
+   */
+  ringStartedAt(time: number): number | null {
+    const { floorStart, ringPeriod } = this.timeline
+    const first = Math.min(...floorStart)
+    const elapsed = Math.min(time, this.scanEndedAt) - first
+    if (elapsed < 0) return null
+    return first + (ringPeriod === null ? 0 : Math.floor(elapsed / ringPeriod) * ringPeriod)
+  }
+
   private setDevices(
     devices: readonly Device[],
     appearAt: (device: Device) => number,

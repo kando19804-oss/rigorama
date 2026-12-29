@@ -46,6 +46,12 @@ export interface DiskVolume {
   total: number
 }
 
+/** 画面に出すドライブ。 */
+export interface MarkedVolume extends DiskVolume {
+  /** 街を見るときに渡す印。ドライブやフォルダーを自由に指定することはできない。 */
+  id: string
+}
+
 /** ディスク1台の状態。取れない値はnullにし、推測値は入れない。シリアル番号は持たない。 */
 export interface DiskStatus {
   model: string | null
@@ -62,6 +68,10 @@ export interface DiskStatus {
   /** SSDの残りの寿命(%)。 */
   life: number | null
   volumes: DiskVolume[]
+}
+
+export interface MarkedDisk extends DiskStatus {
+  volumes: MarkedVolume[]
 }
 
 /** 1台だけを代表で見せるときの順。 */

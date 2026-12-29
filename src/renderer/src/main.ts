@@ -3,6 +3,8 @@ import '@fontsource/ibm-plex-sans-jp/600.css'
 import '@fontsource/ibm-plex-sans-jp/700.css'
 import './style.css'
 import type { RigoramaApi } from '../../shared/ipc'
+import type { ViewSettings } from '../../shared/view'
+import { CITY_TITLE, CityScreen } from './city/screen'
 import { create, element } from './dom'
 import { ExportDialog } from './export-dialog'
 import { HOME_TITLE } from './export-home'
@@ -10,6 +12,7 @@ import { HomeScreen } from './home-screen'
 import { SideMenu } from './menu'
 import { PC_TITLE } from './pc/export'
 import { PcScreen } from './pc/screen'
+import { Sonar } from './sonar'
 import { Transition } from './transition'
 
 declare global {
@@ -32,32 +35,62 @@ const page = document.body.classList
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 async function start(): Promise<void> {
-  const [sample, config, menuOpen] = await Promise.all([
+  const [sample, config, savedView] = await Promise.all([
     api.loadSample(),
     api.loadCase(),
-    api.loadMenuOpen()
+    api.loadView()
   ])
-  const menu = new SideMenu(menuOpen, (open) => {
-    api.saveMenuOpen(open).catch((error: unknown) => console.error(error))
-  })
-  const pc = new PcScreen(api, config)
+  let view = savedView
+  const keep = (change: Partial<ViewSettings>): void => {
+    view = { ...view, ...change }
+    api.saveView(view).catch((error: unknown) => console.error(error))
+  }
+  const menu = new SideMenu(view.menuOpen, (menuOpen) => keep({ menuOpen }))
+  const sonar = new Sonar(view.sound)
+  // どの画面のメニューにもあり、同じ設定を切り替える
+  const soundButtons = document.querySelectorAll('.sound')
+  const showSound = (): void => {
+    for (const button of soundButtons) button.setAttribute('aria-pressed', String(view.sound))
+  }
+  for (const button of soundButtons) {
+    button.addEventListener('click', () => {
+      keep({ sound: !view.sound })
+      sonar.setOn(view.sound)
+      showSound()
+    })
+  }
+  showSound()
+  const city = new CityScreen(
+    api,
+    () => {
+      page.toggle('in-city', city.isOpen)
+      showPlace()
+    },
+    sonar
+  )
+  const pc = new PcScreen(api, config, (volume, asleep) => city.visit(volume, asleep))
   const home = new HomeScreen(api, sample, {
     onEnterPc: () => transition.go('pc'),
     onShowHome: () => transition.go('home'),
-    onSampleChange: (isSample) => pc.setSample(isSample),
-    onEditingChange: (editing) => menu.setEditing(editing)
+    onSampleChange: (isSample) => {
+      pc.setSample(isSample)
+      city.setSample(isSample)
+    },
+    onEditingChange: (editing) => menu.setEditing(editing),
+    sound: sonar
   })
   const showPlace = (): void => {
     const inside = transition.target === 'pc'
     page.toggle('in-pc', inside)
-    element('title').textContent = inside ? PC_TITLE : HOME_TITLE
+    element('title').textContent = city.isOpen ? CITY_TITLE : inside ? PC_TITLE : HOME_TITLE
   }
   const moveLabel = (): string => {
-    if (transition.target === 'home') return `${PC_TITLE}へ`
+    if (transition.target === 'home' || city.isOpen) return `${PC_TITLE}へ`
     return home.hasDiagram ? `${HOME_TITLE}へ` : 'ネットワークを調べる'
   }
   const transition = new Transition(
     () => {
+      city.leave() // 街は、PCの画面の上にだけ重ねる
       page.add('moving')
       menu.dismiss()
       menu.setMoving(true)
@@ -94,12 +127,14 @@ async function start(): Promise<void> {
   api.onShowPc(() => {
     if (home.isEditing || exportDialog.isOpen) return
     home.endSample() // 見本のPCには、架空のディスクが出ている
+    city.leave()
     transition.go('pc')
   })
 
   const move = element('move')
   move.addEventListener('click', () => {
-    if (transition.target === 'home') transition.go('pc')
+    if (city.isOpen) city.leave()
+    else if (transition.target === 'home') transition.go('pc')
     else if (home.hasDiagram) transition.go('home')
     else home.begin()
   })
@@ -107,7 +142,8 @@ async function start(): Promise<void> {
     if (e.key !== 'Escape' || e.isComposing) return // 日本語の変換を取り消すEscは別
     if (document.querySelector('dialog[open]')) return
     if (menu.dismiss()) return
-    if (home.isEditing) home.setEditing(false)
+    if (city.isOpen) city.leave()
+    else if (home.isEditing) home.setEditing(false)
     else transition.go('pc')
   })
 
@@ -124,7 +160,9 @@ async function start(): Promise<void> {
     const { dive, show } = transition
     // 完全に中へ入ったら、隠れている家の図は描かない
     if (dive < 1) home.frame(seconds, dive, pc.color, menu.left, still)
-    pc.frame(seconds, show, dive === 1, menu.left, still)
+    city.frame(seconds, menu.left, still)
+    // 街に隠れている間は、PCの模型を描かない。値は進める
+    pc.frame(seconds, city.cover < 1 ? show : 0, dive === 1, menu.left, still)
     const label = moveLabel()
     if (move.textContent !== label) move.textContent = label
   }

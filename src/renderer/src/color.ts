@@ -9,4 +9,7 @@ export const mix = (a: Rgb, b: Rgb, t: number): Rgb => [
   a[2] + (b[2] - a[2]) * t
 ]
 
+const WHITE: Rgb = [255, 255, 255]
+export const lighten = (c: Rgb, k: number): Rgb => mix(c, WHITE, k)
+
 export const clamp = (v: number, min = 0, max = 1): number => Math.max(min, Math.min(max, v))

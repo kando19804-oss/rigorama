@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { diskNotes, formatBytes, isAlmostFull } from '../src/renderer/src/pc/disk-panel'
+import { formatBytes } from '../src/renderer/src/bytes'
+import { diskNotes, isAlmostFull } from '../src/renderer/src/pc/disk-panel'
 import { worstHealth, type DiskStatus } from '../src/shared/disk'
 
 const GB = 1024 ** 3

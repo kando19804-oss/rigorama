@@ -107,7 +107,7 @@ export class SceneView {
     this.model.advance(time)
     this.diving = dive > 0
     camera.update(easeOut(time / INTRO_END), dive, this.selfCenter())
-    this.drawBackground()
+    this.painter.background()
     this.hitAreas = []
 
     const selected = this.selected()
@@ -213,17 +213,6 @@ export class SceneView {
 
   private displayIp(n: SceneNode): string {
     return this.masked ? 'IPは非表示' : n.device.ip
-  }
-
-  private drawBackground(): void {
-    const { g } = this
-    const { width, height } = this.camera
-    const [x, y] = [width / 2, height * 0.5]
-    const gradient = g.createRadialGradient(x, y, 0, x, y, Math.max(width, height) * 0.7)
-    gradient.addColorStop(0, '#10313a')
-    gradient.addColorStop(1, '#07151a')
-    g.fillStyle = gradient
-    g.fillRect(0, 0, width, height)
   }
 
   private drawFloor(floor: number, time: number, signals: boolean): void {

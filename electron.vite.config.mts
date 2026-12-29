@@ -37,7 +37,11 @@ export default defineConfig({
   main: {
     build: {
       rolldownOptions: {
-        input: { index: 'src/main/index.ts', scan: 'src/main/scan/cli.ts' }
+        input: {
+          index: 'src/main/index.ts',
+          city: 'src/main/city/worker.ts',
+          scan: 'src/main/scan/cli.ts'
+        }
       }
     }
   },
