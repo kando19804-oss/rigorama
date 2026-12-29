@@ -4,7 +4,7 @@ import { rgba, type Rgb } from '../color'
 import { create, element } from '../dom'
 import type { App } from './creature'
 import type { TankNames } from './names'
-import type { Worry } from './worry'
+import { MAX_WORRIES, type Worry } from './worry'
 
 export type Order = 'cpu' | 'memory'
 
@@ -46,6 +46,7 @@ interface Part {
 
 /** 要注意のものの行。 */
 interface Care {
+  app: App
   button: HTMLButtonElement
   name: HTMLElement
   reason: HTMLElement
@@ -148,6 +149,7 @@ export class AppList {
     this.reading = false
   }
 
+  /** worriesには、出しきれないものも含める。 */
   show(apps: ReadonlyMap<string, App>, cores: number, worries: readonly Worry[]): void {
     this.apps = apps
     this.worries = worries
@@ -161,10 +163,11 @@ export class AppList {
   }
 
   focusRow(key: string): boolean {
-    const row = this.rows.get(key)
-    if (!row?.button.isConnected || !this.panel.open) return false
-    row.button.focus()
-    return document.activeElement === row.button
+    // 裏方を畳んでいれば、「気になるもの」の行に戻す
+    const button = [this.rows.get(key), this.cares.get(key)].find((row) => row?.button.isConnected)?.button
+    if (!button || !this.panel.open) return false
+    button.focus()
+    return document.activeElement === button
   }
 
   private clear(part: Part): void {
@@ -200,28 +203,28 @@ export class AppList {
 
   /** いちばん上に、要注意のものを並べる。 */
   private renderCare(): void {
-    const { worries, cares } = this
-    put(this.careCount, `気になるもの ${worries.length}`)
-    this.careCount.hidden = !worries.length
-    const keys = worries.map(({ app }) => app.key)
+    const { cares } = this
+    const shown = this.worries.slice(0, MAX_WORRIES)
+    put(this.careCount, `気になるもの ${shown.length}`)
+    this.careCount.hidden = !shown.length
+    const keys = shown.map(({ app }) => app.key)
     // 読んでいる間に増減すると、下の行がずれて、別のアプリを押してしまう
     const hold = this.reading || this.panel.querySelector('.tank-rows :focus-visible, #tank-worry :focus-visible') !== null
     if (keys.join('\n') !== this.careKeys.join('\n') && !hold) {
       this.careKeys = keys
-      this.careRows.replaceChildren(...worries.map(({ app }) => this.careOf(app).button))
-      this.care.hidden = !worries.length
+      this.careRows.replaceChildren(...shown.map(({ app }) => this.careOf(app).button))
+      this.care.hidden = !shown.length
     }
-    for (const { app, reason } of worries) {
-      const care = this.careOf(app)
-      put(care.name, this.names.app(app))
-      put(care.reason, reason)
+    for (const key of cares.keys()) if (!this.careKeys.includes(key)) cares.delete(key)
+    for (const [key, { app, name, reason }] of cares) {
+      put(name, this.names.app(app))
+      // 行を残している間に収まったら、そう書いておく
+      put(reason, this.worries.find((w) => w.app.key === key)?.reason ?? '収まりました')
     }
-    // 行を残している間に収まったら、そう書いておく
-    for (const key of this.careKeys) if (!keys.includes(key)) put(cares.get(key)!.reason, '収まりました')
-    for (const key of cares.keys()) if (!keys.includes(key) && !this.careKeys.includes(key)) cares.delete(key)
   }
 
-  private careOf({ key, kind, look }: App): Care {
+  private careOf(app: App): Care {
+    const { key, kind, look } = app
     const found = this.cares.get(key)
     if (found) return found
     const icon = shapeIcon(kind)
@@ -230,8 +233,8 @@ export class AppList {
     const button = create('button', '', icon, care.name, care.reason)
     button.addEventListener('click', () => this.hooks.onCare(key))
     this.watch(button, key)
-    this.cares.set(key, { button, ...care })
-    return { button, ...care }
+    this.cares.set(key, { app, button, ...care })
+    return { app, button, ...care }
   }
 
   private watch(button: HTMLButtonElement, key: string): void {

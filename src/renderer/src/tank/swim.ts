@@ -205,7 +205,9 @@ export function swim(f: Fish, tank: Tank, seconds: number): boolean {
   else {
     const { kind } = app
     const own = { kind, length: f.length, level: levelOf(app), activity: f.activity, pace: PACE[kind] }
+    const { yaw } = f
     const wish = app.guide ? follow(f, app.guide, seconds) : wander(f, own, tank, seconds)
+    f.yaw = yaw + (f.yaw - yaw) * loose
     const habit = (kind === 'big' ? 1 : 0.9 + 0.2 * f.own) * (1 - f.puff * 0.75) * loose
     f.speed = approach(f.speed, wish * habit, f.activity > 0.3 ? 2.6 : 1.1, seconds)
     f.turn *= loose
@@ -240,20 +242,23 @@ export const foldInto = (x: number, reach: number): number => x - reach * 2 * Ma
 export function crawl(s: Shrimp, tank: Tank, seconds: number): void {
   const { space, water, random } = tank
   const busy = s.app.busyFor > BUSY_COUNT
+  const loose = 1 - s.chill // 固まったものは、泳いでいる途中でも、その場で止まる
   s.fade = Math.min(1, s.fade + seconds / 1.5)
   fret(s, seconds)
   s.activity = approach(s.activity, activityOf(s.cpu), 1.4, seconds)
   s.length = approach(s.length, s.goalLength, 0.9, seconds)
-  s.rise = approach(s.rise, busy ? 1 : 0, busy ? 0.7 : 0.9, seconds)
+  s.rise = approach(s.rise, busy ? 1 : 0, (busy ? 0.7 : 0.9) * loose, seconds)
   if (s.rise < 0.01) s.rise = 0
   s.flick = Math.max(0, s.flick - seconds * 2.2)
 
   if (s.rise > 0.05) {
     const { kind } = s.app
     const own = { kind, length: 1, level: 5.2, activity: Math.max(0.12, s.activity), pace: PACE[kind] }
-    s.speed = approach(s.speed, wander(s, own, tank, seconds) * s.rise, 1.6, seconds)
+    const { yaw } = s
+    s.speed = approach(s.speed, wander(s, own, tank, seconds) * s.rise * loose, 1.6 + s.chill * 4, seconds)
+    s.yaw = yaw + (s.yaw - yaw) * loose
     advance(s, seconds)
-    s.y = busy ? clamp(s.y, 0.1, 8.6) : approach(s.y, 0, 1.1, seconds)
+    s.y = busy ? clamp(s.y, 0.1, 8.6) : approach(s.y, 0, 1.1 * loose, seconds)
     s.side = Math.cos(s.yaw) >= 0 ? 1 : -1
     if (random() < seconds * 5 * s.activity) water.add(s.x, s.y, s.z, between(random, 0.02, 0.05))
   } else walk(s, random, seconds)
@@ -266,7 +271,7 @@ export function crawl(s: Shrimp, tank: Tank, seconds: number): void {
     if (s.rise <= 0.05) s.side = s.x > 0 ? -1 : 1
   }
   s.face = approach(s.face, s.side, 6, seconds)
-  s.phase += seconds * (1.2 + s.speed * 13 + s.rise * 14) * (1 - s.chill)
+  s.phase += seconds * (1.2 + s.speed * 13 + s.rise * 14) * loose
 }
 
 function walk(s: Shrimp, random: Random, seconds: number): void {

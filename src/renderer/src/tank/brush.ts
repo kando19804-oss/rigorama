@@ -472,7 +472,7 @@ export class Brush {
     const chosen = s === this.focus.chosen
     const alpha = s.fade * this.dimming(s) * (chosen ? 1 : (0.62 + 0.38 * Math.max(lit, s.alarm)) * (1 - far * 0.4))
     if (alpha < 0.02) return
-    const color = mix(mix(SHELL, s.app.look.color, lit), WATER, chosen ? 0 : far * 0.45)
+    const color = mix(mix(mix(SHELL, s.app.look.color, lit), ASH, s.chill * 0.92), WATER, chosen ? 0 : far * 0.45)
     const pale = mix(color, WHITE, 0.35 + lit * 0.2)
 
     // 前を1、上を1とした形を、向きと傾きに合わせて置く

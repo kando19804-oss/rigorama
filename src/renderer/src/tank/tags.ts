@@ -12,6 +12,8 @@ const GAP = 16
 const APART = 8
 /** 左右の端から空ける幅。 */
 const EDGE = 10
+/** 名前がこれより長ければ、後ろを省く。 */
+const MAX_NAME = 340
 
 export interface Box {
   x: number
@@ -88,8 +90,8 @@ export class Tags {
   /** brightなら、はっきり見せる。要注意のものは、理由も書いて、オレンジの枠を付ける。先に置いたものほど、場所を優先する。 */
   put(dweller: Dweller, spot: Spot, bright: boolean, worry: Worry | null, room: Room): void {
     const { app } = dweller
-    const name = this.names.app(app)
     const nameFont = font(bright || worry ? 15 : 14, 600)
+    const name = this.cut(this.names.app(app), nameFont, Math.min(MAX_NAME, room.right - room.left - EDGE * 2 - 26))
     const width = worry
       ? Math.max(this.widthOf(name, nameFont), this.widthOf(worry.reason, REASON_FONT)) + 26
       : this.widthOf(name, nameFont) + 8
@@ -147,6 +149,13 @@ export class Tags {
     g.strokeText(name, box.x, box.y + 16)
     g.fillStyle = bright ? '#fff' : rgba(mix(color, WHITE, 0.55), 1)
     g.fillText(name, box.x, box.y + 16)
+  }
+
+  private cut(text: string, style: string, width: number): string {
+    if (this.widthOf(text, style) <= width) return text
+    const letters = [...text]
+    while (letters.length > 1 && this.widthOf(`${letters.join('')}…`, style) > width) letters.pop()
+    return `${letters.join('')}…`
   }
 
   private widthOf(text: string, style: string): number {

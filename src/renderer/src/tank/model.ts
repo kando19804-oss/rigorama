@@ -15,7 +15,7 @@ import { between, type Random } from './dice'
 import { appKey, groupProcesses } from './groups'
 import { DEPTH, SURFACE, TankSpace } from './space'
 import { crawl, DIVE_SPEED, DIVE_TIME, foldInto, lead, moodOf, newGuide, spreadOut, startle, swim, type Tank } from './swim'
-import { findWorries, MemoryWatch, type Worry } from './worry'
+import { CpuWatch, findWorries, MAX_WORRIES, MemoryWatch, type Worry } from './worry'
 
 /** 続けてこの回数だけ見えたら、飛び込ませる。すぐに終わるものまで飛び込むと、泡が止まらない。 */
 const SEEN_ENOUGH = 2
@@ -49,12 +49,14 @@ export class TankModel {
   count = 0
   /** CPUを使い続けているうち、いちばん重いアプリ。 */
   busiest: App | null = null
-  /** 要注意のことと、当てはまる生き物。どちらも急ぐ順。 */
+  /** 要注意のことの、すべてと、そのうち出すもの、当てはまる生き物。どれも急ぐ順。 */
+  allWorries: Worry[] = []
   worries: Worry[] = []
   worried: Dweller[] = []
   time = 0
   private seen = new Map<number, Seen>()
   private readonly memory = new MemoryWatch()
+  private readonly cpu = new CpuWatch()
 
   constructor(
     readonly space: TankSpace,
@@ -63,9 +65,12 @@ export class TankModel {
     this.water = new Bubbles(random)
   }
 
-  /** 1秒ごとの値を受け取る。quietlyなら、飛び込みや泡を見せずに、初めからいたことにする。 */
-  receive(processes: readonly ProcessStatus[], quietly: boolean): void {
-    this.countApps(processes, quietly)
+  /**
+   * 1秒ごとの値を受け取る。quietlyなら、飛び込みや泡を見せずに、初めからいたことにする。
+   * missedは、値が届かない間があったか。描いていなかっただけなら、違う。
+   */
+  receive(processes: readonly ProcessStatus[], quietly: boolean, missed = quietly): void {
+    this.countApps(processes, missed)
     const before = this.seen
     this.seen = new Map(
       processes.map((p) => {
@@ -109,14 +114,16 @@ export class TankModel {
     }
     for (const app of this.apps.values()) if (app.fish.length < 2) app.guide = null
     for (const p of ready) this.seen.get(p.id)!.shown = true
-    if (quietly) this.memory.forget()
+    // 見ていなかった間も続いていたかは分からないので、数え直す
+    if (missed) for (const watch of [this.memory, this.cpu]) watch.forget()
     this.fret(processes)
   }
 
   /** 要注意のものを探し、当てはまる生き物に印を付ける。 */
   private fret(processes: readonly ProcessStatus[]): void {
-    const growing = this.memory.update(processes)
-    this.worries = findWorries(this.apps.values(), processes, (p) => this.apps.get(appKey(p))!, growing)
+    const [growing, busy] = [this.memory.update(processes), this.cpu.update(this.apps)]
+    this.allWorries = findWorries(processes, (p) => this.apps.get(appKey(p))!, growing, busy, this.allWorries)
+    this.worries = this.allWorries.slice(0, MAX_WORRIES)
     const found = new Map<Dweller, Worry>()
     for (const worry of this.worries) {
       const all = this.dwellersOf(worry.app.key)
@@ -208,7 +215,7 @@ export class TankModel {
     return { space, water, random, time }
   }
 
-  private countApps(processes: readonly ProcessStatus[], quietly: boolean): void {
+  private countApps(processes: readonly ProcessStatus[], missed: boolean): void {
     const groups = new Map<string, ProcessStatus[]>()
     for (const p of processes) {
       const key = appKey(p)
@@ -227,8 +234,7 @@ export class TankModel {
       app.count = members.length
       app.memory = sum(members, (p) => p.memory)!
       app.cpu = sum(members, (p) => p.cpu)
-      // 見ていなかった間も使い続けていたかは分からないので、数え直す
-      app.busyFor = (app.cpu ?? 0) > BUSY_CPU ? (quietly ? 0 : app.busyFor) + 1 : 0
+      app.busyFor = (app.cpu ?? 0) > BUSY_CPU ? (missed ? 0 : app.busyFor) + 1 : 0
       this.apps.set(key, app)
     }
     this.count = processes.length

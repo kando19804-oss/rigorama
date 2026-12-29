@@ -148,6 +148,9 @@ export class ProcessTracker {
   }
 }
 
+/** 固まっているものを調べられないときの、代わり。 */
+const findNothing = (): ReadonlySet<number> => new Set()
+
 /** 値の読み取り口。テストでは差し替える。 */
 export interface ProcessSources {
   counters(): Pick<ProcessCounters, 'read' | 'close'>
@@ -185,6 +188,7 @@ export class ProcessMonitor {
   start(): ProcessUpdate {
     this.stop()
     this.run++
+    if (this.findHung === findNothing) this.findHung = null // 前に失敗していても、開くたびに試す
     try {
       const programs = (this.programs ??= this.sources.programs())
       this.tracker = new ProcessTracker((pid) => programs.pathOf(pid))
@@ -278,8 +282,8 @@ export class ProcessMonitor {
       return (this.findHung ??= this.sources.hung())()
     } catch (error) {
       console.warn('固まっているものを調べられない:', error instanceof Error ? error.message : error)
-      this.findHung = () => new Set() // 毎秒くり返し失敗しないようにする
-      return new Set()
+      this.findHung = findNothing // 毎秒くり返し失敗しないようにする
+      return findNothing()
     }
   }
 

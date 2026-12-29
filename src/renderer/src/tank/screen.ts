@@ -210,9 +210,10 @@ export class TankScreen {
     const now = performance.now()
     const focused = document.activeElement
     // 開いたとき、窓が隠れていた間、PCがスリープしていた間のことは、飛び込みも泡も見せない
-    const quietly = now - Math.min(this.drawnAt, this.receivedAt) > MISSED * 1000
+    const isLong = (since: number): boolean => now - since > MISSED * 1000
+    const missed = isLong(this.receivedAt)
     this.receivedAt = now
-    model.receive(processes, quietly)
+    model.receive(processes, missed || isLong(this.drawnAt), missed)
     const { hovered, chosen } = this.view
     if (hovered) this.view.hovered = model.apps.get(hovered.key) ?? null
     if (chosen) {
@@ -225,7 +226,7 @@ export class TankScreen {
   }
 
   private showList(): void {
-    if (this.model) this.list.show(this.model.apps, this.cores, this.model.worries)
+    if (this.model) this.list.show(this.model.apps, this.cores, this.model.allWorries)
   }
 
   /** 選んでいた魚や一覧の行が消えたら、キーだけでも続けられるように、焦点を水槽に戻す。 */

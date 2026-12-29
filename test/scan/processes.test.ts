@@ -287,6 +287,8 @@ describe('水槽を開いている間の読み取り', () => {
     expect(received).toHaveLength(3)
     expect(warn).not.toHaveBeenCalled() // 毎秒くり返し失敗しない
     expect(find).toHaveBeenCalledTimes(1)
+    monitor.start()
+    expect(find).toHaveBeenCalledTimes(2) // 開き直せば、もう一度試す
   })
 
   it('選んだものの説明文と会社名を返す', async () => {
