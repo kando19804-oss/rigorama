@@ -204,7 +204,10 @@ body:not(.in-city) .at-city,
   grid-column: 1 / 3;
 }
 
+/* 画面を移るボタンなので、右上のボタンと色をそろえる。いくつも並ぶので、塗りつぶさない */
 .volume button {
+  border-color: var(--hot);
+  color: var(--hot);
   grid-column: 3;
   grid-row: 1 / 3;
   align-self: center;
