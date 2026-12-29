@@ -7,6 +7,7 @@ import { clamp } from '../color'
 import { PointerControl } from '../pointer'
 import { RingWatch } from '../ring-watch'
 import type { RingSound } from '../sonar'
+import { GENRE_LABELS, genreIcon, genreRow, genreTotals } from './genres'
 import { CityModel } from './model'
 import { CityNames } from './names'
 import { SampleWalk } from './sample'
@@ -44,6 +45,9 @@ const KIND_NOTES: Partial<Record<CityBuilding['kind'], string>> = {
 }
 
 const count = (n: number): string => Math.round(n).toLocaleString('ja-JP')
+
+const genreNote = ({ name, share }: NonNullable<CityBuilding['genre']>): HTMLElement =>
+  create('p', 'genre', genreIcon(name), `${GENRE_LABELS[name]}（容量の${Math.floor(share * 100 + 1e-6)}%）`)
 
 /** ドライブの中身を街にして見せる画面。PCの画面に重ねて出し、閉じたら結果を捨てる。 */
 export class CityScreen {
@@ -88,6 +92,7 @@ export class CityScreen {
   private headBottom = 0
   private textAge = Infinity
   private shownDetail = ''
+  private shownGenres = ''
 
   constructor(
     private readonly api: RigoramaApi,
@@ -319,7 +324,18 @@ export class CityScreen {
     const again = scanning ? STOP_LABEL : AGAIN_LABEL
     if (this.again.textContent !== again) this.again.textContent = again
     this.info.textContent = this.infoText(model)
+    this.showGenres(model)
     this.showDetail(model)
+  }
+
+  /** 左のメニューの、ビルの種類の一覧。大きい順に、容量の合計を添える。 */
+  private showGenres({ towers }: CityModel): void {
+    const totals = genreTotals(towers).map(({ genre, size }) => [genre, formatBytes(size)] as const)
+    const key = totals.join()
+    if (key === this.shownGenres) return
+    this.shownGenres = key
+    element('city-genres').hidden = !totals.length
+    element('city-genre-list').replaceChildren(...totals.map((row) => genreRow(...row)))
   }
 
   /** いちばん下の1行。狭い窓では、選んだビルの欄と重なるので出さない。 */
@@ -344,7 +360,7 @@ export class CityScreen {
     const name = this.names.building(b)
     const largest = b.largest.map(({ name, size }, i) => ({ name: this.names.item(name, i), size }))
     const locked = b.kind === 'locked'
-    const key = JSON.stringify([name, b.size, b.files, largest])
+    const key = JSON.stringify([name, b.size, b.files, largest, b.genre])
     if (key === this.shownDetail) return
     this.shownDetail = key
     const note = KIND_NOTES[b.kind]
@@ -355,6 +371,7 @@ export class CityScreen {
       create('p', 'amount', locked ? '不明' : formatBytes(b.size)),
       ...(locked || b.kind === 'file' ? [] : [create('p', '', `ファイル ${count(b.files)} 個`)]),
       ...(note ? [create('p', '', note)] : []),
+      ...(b.genre ? [genreNote(b.genre)] : []),
       ...(largest.length ? [create('h3', '', '中の大きいもの')] : []),
       ...largest.map((item) => {
         const bar = create('b', '')

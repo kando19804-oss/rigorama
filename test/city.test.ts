@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CityModel } from '../src/renderer/src/city/model'
 import { CityNames } from '../src/renderer/src/city/names'
 import { citySide, ISLAND_HALF, planBlocks, takePlot, type Area } from '../src/renderer/src/city/plan'
+import { genreTotals } from '../src/renderer/src/city/genres'
 import { SampleWalk } from '../src/renderer/src/city/sample'
 import { CityView } from '../src/renderer/src/city/view'
 import type { CityBlock, CityBuilding, CityUpdate } from '../src/shared/city'
+import { GENRES } from '../src/shared/city-genre'
 
 const GB = 2 ** 30
 const block = (id: number, folders: number, name = `block ${id}`): CityBlock => ({ id, name, root: false, folders, locked: false })
@@ -18,6 +20,7 @@ const building = (id: number, size: number, extra: Partial<CityBuilding> = {}): 
   newest: 0,
   largest: [],
   near: null,
+  genre: null,
   ...extra
 })
 const update = (buildings: CityBuilding[], extra: Partial<CityUpdate> = {}): CityUpdate => ({
@@ -227,6 +230,31 @@ describe('街の動き', () => {
   })
 })
 
+describe('ビルの種類', () => {
+  const kind = (name: (typeof GENRES)[number]) => ({ genre: { name, share: 0.8 } })
+
+  it('途中で種類が変わったら、屋上を光らせる', () => {
+    const model = new CityModel({ name: 'C:', used: 100 * GB, total: 200 * GB })
+    model.receive(update([building(1, 30 * GB)]))
+    for (let i = 0; i < 600; i++) model.step(1 / 60)
+    expect(model.towers[0]!.heat).toBeLessThan(0.01)
+    model.receive(update([building(1, 30 * GB, kind('music'))]))
+    expect(model.towers[0]!.heat).toBe(1)
+    for (let i = 0; i < 600; i++) model.step(1 / 60)
+    model.receive(update([building(1, 30 * GB, kind('music'))]))
+    expect(model.towers[0]!.heat).toBeLessThan(0.01)
+  })
+
+  it('建っているビルの容量を、種類ごとに大きい順で合計する', () => {
+    const model = new CityModel({ name: 'C:', used: 100 * GB, total: 200 * GB })
+    const all = [building(1, GB, kind('music')), building(2, 3 * GB, kind('game')), building(3, 4 * GB, kind('music')), building(4, 9 * GB)]
+    model.receive(update(all, { state: 'done' }))
+    expect(genreTotals(model.towers)).toEqual([])
+    model.stepStill()
+    expect(genreTotals(model.towers)).toEqual([{ genre: 'music', size: 5 * GB }, { genre: 'game', size: 3 * GB }])
+  })
+})
+
 describe('見本の街', () => {
   it.each([['C:', 518], ['D:', 622], ['E:', 1714], ['F:', 957]])('%sは、使用量のほとんどを数えて終わる', (name, used) => {
     const walk = new SampleWalk(name, used * GB, 7)
@@ -310,6 +338,27 @@ describe('街の図', () => {
     expect(texts).toContain('Users')
     const allowed = /^(Users|Windows|Program Files( \(x86\))?|ProgramData|ドライブ直下|\$Recycle\.Bin|PerfLogs|System Volume Information|Recovery|System32|WinSxS|Installer|SoftwareDistribution|AppData|Common Files|Microsoft|WindowsApps|Package Cache|hiberfil\.sys|pagefile\.sys|(フォルダー|街区) \d+|空き .+|[\d.]+ (KB|MB|GB))$/
     expect([...new Set(texts)].filter((text) => !allowed.test(text))).toEqual([])
+  })
+
+  it('どの種類のビルも、低くても高くても、どの向きからでも描ける', () => {
+    const { view, fills } = fakeView(new CityNames())
+    view.resize(1280, 800, 1)
+    const model = new CityModel({ name: 'C:', used: 100 * GB, total: 200 * GB })
+    const all = GENRES.flatMap((name, i) =>
+      [0.001, 0.05, 2, 30].map((gb, j) => building(i * 4 + j, gb * GB, { block: j % 2, genre: { name, share: 1 } }))
+    )
+    model.receive(update(all, { state: 'done' }))
+    for (let i = 0; i < 400; i++) {
+      model.step(1 / 30)
+      if (i % 5) continue
+      view.camera.yaw = i / 60
+      view.selectedId = i % 3 ? null : i % all.length
+      view.draw(model, 1, false)
+    }
+    model.stepStill()
+    view.draw(model, 1, true)
+    expect(model.towers).toHaveLength(all.length)
+    expect(fills()).toBeGreaterThan(1000)
   })
 
   it('ビルを押すと、手前のビルを選ぶ。何もない場所では選ばない', () => {

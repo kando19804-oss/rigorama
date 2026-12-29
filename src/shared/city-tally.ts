@@ -1,4 +1,16 @@
 import type { BuildingKind, CityBuilding, CityItem, CityTotals } from './city'
+import {
+  addGenres,
+  genreOfFile,
+  isGameFolder,
+  mainGenre,
+  NO_GENRES,
+  oneGenre,
+  placeOf,
+  type Genre,
+  type GenreSizes,
+  type Place
+} from './city-genre'
 
 /** ビルにする大きさの下限。使用量に対する割合。 */
 const MIN_SHARE = 1 / 10_000
@@ -23,6 +35,7 @@ export interface FolderFiles {
   newest: number
   /** 大きいファイル。 */
   named: CityItem[]
+  genres: GenreSizes
 }
 
 /** 走査で見つかったフォルダー。中を見るのはCityTallyだけ。 */
@@ -31,10 +44,12 @@ export interface Folder {
   readonly parent: Folder | null
   /** ドライブ直下のファイル。 */
   readonly isFile: boolean
+  place: Place
   /** 中のフォルダーの分も含む合計。 */
   size: number
   files: number
   newest: number
+  genres: GenreSizes
   /** じかに置かれたファイルだけの合計。 */
   own: FolderFiles
   children: Folder[]
@@ -53,6 +68,7 @@ export interface Folder {
 interface Building {
   readonly id: number
   readonly near: number | null
+  genre: Genre | null
 }
 
 /** 1棟になりうるもの。looseなら、じかに置かれたファイルだけ。 */
@@ -100,20 +116,28 @@ export class CityTally {
     if (!this.rootBlock) throw new Error('ドライブ直下の街区がない')
     const file = folder(name, this.rootBlock, true)
     adopt(this.rootBlock, file)
-    this.addFiles(file, { size, count: 1, newest, named: [] })
+    const genres = oneGenre(genreOfFile(file.place, name, size), size)
+    this.addFiles(file, { size, count: 1, newest, named: [], genres })
   }
 
-  addFiles(to: Folder, { size, count, newest, named }: FolderFiles): void {
+  addFiles(to: Folder, { size, count, newest, named, genres }: FolderFiles): void {
     const { own } = to
     own.size += size
     own.count += count
     own.newest = Math.max(own.newest, newest)
+    own.genres = addGenres(own.genres, genres)
     if (named.length) own.named = largestOf([...own.named, ...named])
     for (let f: Folder | null = to; f; f = f.parent) {
       f.size += size
       f.files += count
       f.newest = Math.max(f.newest, newest)
+      f.genres = addGenres(f.genres, genres)
     }
+  }
+
+  /** じかに置かれたファイルの名前を見て、ゲームのフォルダーなら印を付ける。中のフォルダーを足す前に呼ぶ。 */
+  inspectNames(target: Folder, files: readonly string[]): void {
+    if (isGameFolder(target.place, files)) target.place = 'game'
   }
 
   /** 許可がないか、傷んでいて、中を読めなかった。 */
@@ -153,7 +177,7 @@ export class CityTally {
   }
 
   private build(near: number | null): Building {
-    return { id: this.nextId++, near }
+    return { id: this.nextId++, near, genre: null }
   }
 
   private consider(f: Folder, near: number | null): void {
@@ -200,11 +224,11 @@ export class CityTally {
     const found: CityBuilding[] = []
     const add = (building: Building, kind: BuildingKind, part: Part): void => {
       const { folder: f, loose } = part
-      const { size, count, newest } = loose
-        ? f.own
-        : { size: f.size, count: f.files, newest: f.newest }
+      const { size, count, newest, genres } = loose ? f.own : { ...f, count: f.files }
       const shown = kind === 'locked' ? { size: 0, files: 0, newest: 0 } : { size, files: count, newest }
-      found.push({ ...building, block: id, kind, name: f.name, ...shown, largest: contents(part) })
+      const genre = kind === 'locked' ? null : mainGenre(genres, size, building.genre)
+      building.genre = genre?.name ?? null
+      found.push({ ...building, block: id, kind, name: f.name, ...shown, largest: contents(part), genre })
     }
     const collect = (f: Folder): void => {
       if (f.whole) add(f.whole, f.locked ? 'locked' : f.isFile ? 'file' : 'folder', { folder: f, loose: false })
@@ -225,7 +249,8 @@ export class CityTally {
     const rest = this.rests.get(block)
     if (rest) {
       const { newest } = block
-      found.push({ ...rest, block: id, kind: 'rest', name: REST_NAME, size, files, newest, largest: [] })
+      const shown = { name: REST_NAME, size, files, newest, largest: [], genre: null }
+      found.push({ ...rest, block: id, kind: 'rest', ...shown })
     }
     return found
   }
@@ -245,10 +270,12 @@ function folder(name: string, parent: Folder | null, isFile = false): Folder {
     name,
     parent,
     isFile,
+    place: placeOf(name, parent?.place ?? null, [parent?.name ?? '', parent?.parent?.name ?? '']),
     size: 0,
     files: 0,
     newest: 0,
-    own: { size: 0, count: 0, newest: 0, named: NO_ITEMS },
+    genres: NO_GENRES,
+    own: { size: 0, count: 0, newest: 0, named: NO_ITEMS, genres: NO_GENRES },
     children: NO_FOLDERS,
     locked: false,
     whole: null,

@@ -479,6 +479,50 @@ footer {
   font-variant-numeric: tabular-nums;
 }
 
+#city-detail .genre {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  color: var(--ink);
+}
+
+#city-genre-list {
+  margin: 4px 0 0;
+  padding: 0 14px;
+  list-style: none;
+  font-size: 13px;
+}
+
+#city-genre-list li {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  gap: 9px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+#city-genre-list b {
+  font-weight: 400;
+}
+
+#city-genre-list span {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+#city-genre-list svg,
+#city-detail .genre svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* 長いファイル名でも、容量が欠けないようにする */
 #city-detail .volume {
   grid-template-columns: minmax(0, 1fr) auto;

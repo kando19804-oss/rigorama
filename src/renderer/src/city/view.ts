@@ -1,10 +1,12 @@
 import type { CityBuilding } from '../../../shared/city'
 import { formatBytes } from '../bytes'
-import { clamp, mix, rgba, type Rgb } from '../color'
+import { clamp, lighten, mix, rgba, type Rgb } from '../color'
 import { Camera, NARROW_WIDTH, type Margins, type Projected } from '../scene/camera'
 import { easeOut } from '../scene/geometry'
-import { Painter } from '../scene/painter'
+import { Painter, type Spot } from '../scene/painter'
 import { FONT } from '../scene/view'
+import { genreColor, NEON, neonOf } from './genres'
+import { CityLooks, scatter, type Site, type Wall } from './looks'
 import type { CityModel, Tower } from './model'
 import type { CityNames } from './names'
 import { ISLAND_HALF, ROAD, type Area, type PlacedBlock } from './plan'
@@ -14,7 +16,6 @@ const CYAN: Rgb = [98, 222, 240]
 const BLOCK_COLORS: readonly Rgb[] = [CYAN, [122, 186, 255], [112, 232, 206], [186, 226, 240]]
 const HIGHLIGHT: Rgb = [255, 106, 85]
 const FENCE: Rgb = [255, 190, 110]
-const WHITE: Rgb = [255, 255, 255]
 /** 面に足す、背景になじませるための色。 */
 const FACE_TINT: Rgb = [4, 16, 20]
 
@@ -26,6 +27,13 @@ const MAX_FLOORS = 46
 /** これより高いビルだけ、面を下から上へ明るくし、光をにじませる。 */
 const TALL = 0.55
 const MAX_FOOTPRINT = 0.5
+/** これより低いビルは、種類の色だけを付ける。 */
+const MIN_LOOK_HEIGHT = 0.12
+/** 夜空へ光を振るカジノの、高さの下限と数。 */
+const BEAM_HEIGHT = 1
+const MAX_BEAMS = 2
+/** 動きを止めた図で使う時刻(秒)。 */
+const STILL_TIME = 7
 /** 細かい所まで描く街区の数。広いものから順に数え、残りは、名前、敷地の区切り、道路の光を省く。 */
 const DETAILED_BLOCKS = 80
 
@@ -34,12 +42,9 @@ const NARROW_MARGINS: Margins = { top: 120, bottom: 80, labelTop: 4, labelBottom
 
 const face = (c: Rgb, k: number, alpha: number): string =>
   rgba([c[0] * k + FACE_TINT[0], c[1] * k + FACE_TINT[1], c[2] * k + FACE_TINT[2]], alpha)
-const lighten = (c: Rgb, k: number): Rgb => mix(c, WHITE, k)
-/** 番号から決まる、ばらばらな値(0〜1)。コマごとに変わらない。 */
-const scatter = (n: number): number => {
-  const v = Math.sin(n * 127.1 + 3.7) * 43758.5453
-  return v - Math.floor(v)
-}
+
+/** 敷地の幅に対する、ビルの幅の半分。 */
+const footprint = (size: number): number => Math.min(MAX_FOOTPRINT, size * 0.38)
 
 type Point = readonly [x: number, y: number]
 type Box = [left: number, top: number, right: number, bottom: number]
@@ -63,6 +68,7 @@ export class CityView {
 
   private readonly g: CanvasRenderingContext2D
   private readonly painter: Painter
+  private readonly looks: CityLooks
   private hitAreas: HitArea[] = []
 
   constructor(
@@ -73,6 +79,7 @@ export class CityView {
     if (!context) throw new Error('Canvas 2Dを使えない')
     this.g = context
     this.painter = new Painter(context, this.camera)
+    this.looks = new CityLooks(this.painter, this.camera, this.corners.bind(this))
   }
 
   resize(width: number, height: number, ratio: number): void {
@@ -97,16 +104,23 @@ export class CityView {
 
     this.drawIsland(model, still)
     const busy = new Set(model.growing.map((b) => b.block))
+    const casinos = model.towers
+      .filter((t) => t.building.genre?.name === 'game')
+      .sort((a, b) => b.height - a.height)
+    const strips = new Set(casinos.map((t) => t.block))
     model.blocks.forEach((b, i) => {
       const shown = this.drawBlock(model, b)
-      if (shown === 1 && i < DETAILED_BLOCKS) this.detailBlock(model, b, busy.has(b.block.id), still)
+      if (shown === 1 && i < DETAILED_BLOCKS) this.detailBlock(model, b, busy.has(b.block.id), strips.has(b), still)
     })
+    const giants = casinos.filter((t) => t.height > BEAM_HEIGHT)
+    if (this.selectedId === null) this.drawBeams(model, giants.slice(0, MAX_BEAMS), still)
+    this.looks.chiefSign = null
     const depth = ({ area }: Tower): number => camera.project([area.x, 0, area.z])[2]
     const towers = [...model.towers].sort((a, b) => depth(a) - depth(b))
     const tops = new Map<Tower, Point>()
     for (const t of towers) {
       const top =
-        t.building.kind === 'locked' ? this.drawFence(model, t, still) : this.drawTower(model, t, still)
+        t.building.kind === 'locked' ? this.drawFence(model, t, still) : this.drawTower(model, t, t === giants[0], still)
       if (top) tops.set(t, top)
     }
     this.drawLabels(model, tops, still)
@@ -123,6 +137,8 @@ export class CityView {
   private colorOf(t: Tower): Rgb {
     if (t.building.id === this.selectedId) return HIGHLIGHT
     if (t.building.kind === 'locked') return FENCE
+    const { genre, id } = t.building
+    if (genre) return genreColor(genre.name, id)
     const color = blockColor(t.block)
     return t.building.kind === 'rest' ? mix([0, 0, 0], color, 0.6) : color
   }
@@ -233,7 +249,7 @@ export class CityView {
   }
 
   /** 空いている敷地の区切り、名前、道路の光。 */
-  private detailBlock(model: CityModel, b: PlacedBlock, busy: boolean, still: boolean): void {
+  private detailBlock(model: CityModel, b: PlacedBlock, busy: boolean, strip: boolean, still: boolean): void {
     const { g } = this
     const color = groundColor(b)
     g.strokeStyle = rgba(color, 0.13)
@@ -249,16 +265,24 @@ export class CityView {
     }
     g.stroke()
     this.writeOnGround(this.names.block(b.block), b, ROAD * 0.72, 0.23, rgba(lighten(color, 0.25), 0.85))
-    if (!still) this.drawRoadLights(model.time, b, busy, color)
+    if (still) return
+    if (strip) this.drawRoadLights(model.time, b, busy, NEON, 9)
+    else this.drawRoadLights(model.time, b, busy, [color], busy ? 3 : 1)
   }
 
-  /** 調べている街区の周りを走る光。 */
-  private drawRoadLights(time: number, b: PlacedBlock, busy: boolean, color: Rgb): void {
+  /** 街区の周りを走る光。調べている間は速く、カジノのある街区ではネオンの色にする。 */
+  private drawRoadLights(
+    time: number,
+    b: PlacedBlock,
+    busy: boolean,
+    colors: readonly Rgb[],
+    count: number
+  ): void {
     const { camera, painter } = this
     const [width, depth] = [b.width + ROAD / 2, b.depth + ROAD / 2]
     const [left, top] = [b.x - width / 2, b.z - depth / 2]
     const around = 2 * (width + depth)
-    const count = busy ? 3 : 1
+    const bright = busy || colors.length > 1
     for (let i = 0; i < count; i++) {
       let at = (time * (busy ? 3 : 0.7) + (i / count) * around + (b.x + ISLAND_HALF) * 3) % around
       let [x, z] = [left, top]
@@ -266,8 +290,19 @@ export class CityView {
       else if ((at -= width) < depth) [x, z] = [left + width, top + at]
       else if ((at -= depth) < width) [x, z] = [left + width - at, top + depth]
       else z = top + depth - (at - width)
-      painter.glow(camera.project([x, 0.02, z]), color, busy ? 9 : 6, busy ? 1 : 0.55)
+      const color = colors[i % colors.length]!
+      painter.glow(camera.project([x, 0.02, z]), color, bright ? 9 : 6, bright ? 1 : 0.55)
     }
+  }
+
+  /** 高いカジノの屋上から、夜空へ振る光。ビルの後ろに描く。 */
+  private drawBeams(model: CityModel, towers: readonly Tower[], still: boolean): void {
+    const { camera } = this
+    const time = still ? STILL_TIME : model.time
+    towers.forEach((t, i) => {
+      const top = camera.project([t.area.x, model.shownHeight(t), t.area.z])
+      this.looks.neon.beams(top, neonOf(t.building.id), Math.max(260, camera.height * 0.75), time, i * 2)
+    })
   }
 
   /** 手前を向いた辺。 */
@@ -312,7 +347,7 @@ export class CityView {
   }
 
   /** 透ける面、光る縁、灯りのついた窓でビルを描く。名札を付ける、屋上のいちばん上の位置を返す。 */
-  private drawTower(model: CityModel, t: Tower, still: boolean): Point | null {
+  private drawTower(model: CityModel, t: Tower, chief: boolean, still: boolean): Point | null {
     const { g, camera, painter } = this
     const { time } = model
     const height = model.shownHeight(t)
@@ -321,15 +356,17 @@ export class CityView {
     const faded = this.isFaded(t)
     const alpha = faded ? 0.34 : 1
     const color = this.colorOf(t)
-    const [w, d] = [Math.min(MAX_FOOTPRINT, area.width * 0.38), Math.min(MAX_FOOTPRINT, area.depth * 0.38)]
+    const [w, d] = [footprint(area.width), footprint(area.depth)]
     const base = this.corners(area.x, area.z, w, d)
     const roof = this.corners(area.x, area.z, w, d, height)
     const middle = camera.project([area.x, 0, area.z])
     const tall = t.height > TALL
+    const genre = height > MIN_LOOK_HEIGHT ? (building.genre?.name ?? null) : null
+    const neon = genre === 'game'
 
     if (t.height > 0.2) {
-      const radius = (w + d + 0.35 + Math.min(1, t.height * 0.2)) * camera.scale
-      painter.glow(middle, color, radius, 0.26 * alpha)
+      const radius = (w + d + 0.35 + Math.min(1, t.height * 0.2) * (neon ? 1.7 : 1)) * camera.scale
+      painter.glow(middle, color, radius, (neon ? 0.62 : 0.26) * alpha)
     }
     if (t.heat > 0.02 && !still) {
       painter.glow(middle, color, (0.5 + (1 - t.heat) * 0.9) * camera.scale, t.heat * 0.6)
@@ -338,40 +375,29 @@ export class CityView {
     g.globalAlpha = alpha
     // 奥の縁も、薄く透けて見える
     const hidden = base.flatMap((p, i) => (p[2] > middle[2] ? [] : [p, roof[i]!]))
-    this.strokePairs(hidden, rgba(color, 0.17), 1)
+    painter.segments(hidden, rgba(color, 0.17), 1)
 
-    const floors = Math.min(MAX_FLOORS, Math.floor(height / FLOOR_HEIGHT))
-    const seams: Point[] = []
-    const lamps: Point[] = []
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4
-      const [a, b, c, e] = [base[i]!, base[j]!, roof[j]!, roof[i]!]
-      if ((a[2] + b[2]) / 2 <= middle[2]) continue // 裏を向いた面
-      const isSide = i % 2 === 1
-      painter.polygon([a, b, c, e], this.faceFill(color, isSide, tall, a, b, c, e), rgba(color, 0.6))
-      if (height <= 0.18) continue
-      /** 面の上の位置。uは左右、vは高さ(0〜1)。 */
-      const at = (u: number, v: number): Point => [
-        a[0] + (b[0] - a[0]) * u + (e[0] - a[0]) * v,
-        a[1] + (b[1] - a[1]) * u + (e[1] - a[1]) * v
-      ]
-      const columns = clamp(Math.round(((isSide ? d : w) * camera.scale) / 7), 2, 6)
-      for (let f = 0; f < floors; f++) {
-        seams.push(at(0, (f + 1) / floors), at(1, (f + 1) / floors))
-        for (let q = 0; q < columns; q++) {
-          const r = scatter(building.id * 13 + f * 7.3 + q * 31 + i * 97)
-          if (r > 0.4 || (!still && Math.sin(time * (0.4 + r) + r * 60) < -0.88)) continue
-          lamps.push(at((q + 0.24) / columns, (f + 0.5) / floors), at((q + 0.76) / columns, (f + 0.5) / floors))
-        }
-      }
+    const walls = this.raiseWalls(t, base, roof, color, genre !== null)
+    const site: Site = {
+      id: building.id,
+      color,
+      area,
+      height,
+      halfWidth: w,
+      halfDepth: d,
+      base,
+      roof,
+      walls,
+      chief,
+      time: still ? STILL_TIME : time
     }
-    this.strokePairs(seams, rgba(color, 0.13), 1)
-    this.strokePairs(lamps, rgba(lighten(color, 0.62), 0.85), clamp(camera.scale / 42, 1.1, 2.6))
-
+    if (genre) this.looks.drawWalls(genre, site)
+    else this.drawWindows(site, still)
     // 伸びている間は、屋上が白く光る
     const heat = still ? 0 : t.heat
     const edge = rgba(lighten(color, heat * 0.8), 0.98)
-    painter.polygon(roof, face(lighten(color, heat * 0.6), 0.6, 0.88), edge, heat > 0.3 ? 2 : 1.2)
+    painter.polygon(roof, face(lighten(color, heat * 0.6), genre ? 0.42 : 0.6, 0.9), edge, heat > 0.3 ? 2 : 1.2)
+    const peak = (genre && this.looks.drawRoof(genre, site)) ?? Infinity
     g.globalAlpha = 1
     if (heat > 0.3 && tall) {
       const center = camera.project([area.x, height, area.z])
@@ -383,14 +409,69 @@ export class CityView {
       const center = camera.project([area.x, height * 0.6, area.z])
       painter.glow(center, color, (1 + (1 - flash) * 2.6) * camera.scale, flash * 0.9)
     }
-    this.addHitArea(building.id, [...base, ...roof], 3)
-    return [middle[0], Math.min(...roof.map((p) => p[1]))]
+    const top: Point = [middle[0], Math.min(peak, ...roof.map((p) => p[1]))]
+    this.addHitArea(building.id, [...base, ...roof, top], 3)
+    return top
+  }
+
+  /** 手前を向いた壁の、面と縁を描く。 */
+  private raiseWalls(
+    { building, area, height }: Tower,
+    base: readonly Projected[],
+    roof: readonly Projected[],
+    color: Rgb,
+    known: boolean
+  ): Wall[] {
+    const middle = this.camera.project([area.x, 0, area.z])[2]
+    const walls: Wall[] = []
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4
+      const [a, b, c, e] = [base[i]!, base[j]!, roof[j]!, roof[i]!]
+      if ((a[2] + b[2]) / 2 <= middle) continue // 裏を向いた面
+      const isSide = i % 2 === 1
+      const fill = this.faceFill(color, isSide, height > TALL, known, a, b, c, e)
+      this.painter.polygon([a, b, c, e], fill, rgba(color, 0.6))
+      const [left, right, over] = a[0] < b[0] ? [a, b, e] : [b, a, c]
+      walls.push({
+        corners: [i, j],
+        half: footprint(isSide ? area.depth : area.width),
+        front: i % 2 === building.id % 2,
+        at: (u, v) => [
+          left[0] + (right[0] - left[0]) * u + (over[0] - left[0]) * v,
+          left[1] + (right[1] - left[1]) * u + (over[1] - left[1]) * v
+        ]
+      })
+    }
+    return walls
+  }
+
+  /** 種類の分からないビルの、階の線と、まばらな窓の灯り。 */
+  private drawWindows({ id, color, height, walls, time }: Site, still: boolean): void {
+    if (height <= 0.18) return
+    const { painter, camera } = this
+    const floors = Math.min(MAX_FLOORS, Math.floor(height / FLOOR_HEIGHT))
+    const seams: Spot[] = []
+    const lamps: Spot[] = []
+    for (const { at, half, corners } of walls) {
+      const columns = clamp(Math.round((half * camera.scale) / 7), 2, 6)
+      for (let f = 0; f < floors; f++) {
+        seams.push(at(0, (f + 1) / floors), at(1, (f + 1) / floors))
+        for (let q = 0; q < columns; q++) {
+          const r = scatter(id * 13 + f * 7.3 + q * 31 + corners[0] * 97)
+          if (r > 0.4 || (!still && Math.sin(time * (0.4 + r) + r * 60) < -0.88)) continue
+          lamps.push(at((q + 0.24) / columns, (f + 0.5) / floors), at((q + 0.76) / columns, (f + 0.5) / floors))
+        }
+      }
+    }
+    painter.segments(seams, rgba(color, 0.13), 1)
+    painter.segments(lamps, rgba(lighten(color, 0.62), 0.85), clamp(camera.scale / 42, 1.1, 2.6))
   }
 
   private faceFill(
     color: Rgb,
     isSide: boolean,
     tall: boolean,
+    known: boolean,
     a: Projected,
     b: Projected,
     c: Projected,
@@ -398,20 +479,11 @@ export class CityView {
   ): string | CanvasGradient {
     if (!tall) return face(color, isSide ? 0.22 : 0.36, 0.76)
     const fill = this.g.createLinearGradient(0, Math.max(a[1], b[1]), 0, Math.min(c[1], e[1]))
-    fill.addColorStop(0, face(color, isSide ? 0.1 : 0.17, 0.66))
-    fill.addColorStop(1, face(color, isSide ? 0.36 : 0.52, 0.74))
+    // 種類の分かるビルは壁に描くものが多いので、面を暗く、透けにくくする
+    const dim = known ? 0.6 : 1
+    fill.addColorStop(0, face(color, isSide ? 0.1 : 0.17, known ? 0.82 : 0.66))
+    fill.addColorStop(1, face(color, (isSide ? 0.36 : 0.52) * dim, known ? 0.86 : 0.74))
     return fill
-  }
-
-  /** 2点ずつ組にした線を、まとめて引く。 */
-  private strokePairs(points: readonly (Point | Projected)[], color: string, width: number): void {
-    if (!points.length) return
-    const { g } = this
-    g.strokeStyle = color
-    g.lineWidth = width
-    g.beginPath()
-    points.forEach((p, i) => (i % 2 ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])))
-    g.stroke()
   }
 
   /** 読めないフォルダー。柵で囲み、高さは付けない。 */
@@ -439,14 +511,14 @@ export class CityView {
         rails.push(camera.project([x + fromX, y, z + fromZ]), camera.project([x + toX, y, z + toZ]))
       }
     })
-    this.strokePairs(rails, rgba(color, 0.8), 1.2)
+    painter.segments(rails, rgba(color, 0.8), 1.2)
     g.globalAlpha = 1
     this.addHitArea(t.building.id, base, 6)
     const top = camera.project([x, height, z])
     return [top[0], top[1]]
   }
 
-  private addHitArea(id: number, points: readonly Projected[], reach: number): void {
+  private addHitArea(id: number, points: readonly Spot[], reach: number): void {
     const xs = points.map((p) => p[0])
     const ys = points.map((p) => p[1])
     this.hitAreas.push({
@@ -460,6 +532,7 @@ export class CityView {
     const { g, camera } = this
     const { width, height, narrow, margins } = camera
     const used = [...this.reserved]
+    if (this.looks.chiefSign) used.push(this.looks.chiefSign)
     const isSelected = (t: Tower): boolean => t.building.id === this.selectedId
     const hasLabel = (t: Tower): boolean =>
       isSelected(t) ||

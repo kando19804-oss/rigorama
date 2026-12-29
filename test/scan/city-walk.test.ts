@@ -136,6 +136,22 @@ describe('ドライブの走査', () => {
     expect(buildings).toEqual([])
   })
 
+  it('場所と拡張子から、ビルの種類を決める', async () => {
+    const { buildings } = await count({
+      'Program Files (x86)': {
+        files: {
+          Steam: { files: { steamapps: { files: { 'a.bin': { size: 90 * MB }, 'b.mp4': { size: 5 * MB } } }, 'steam.exe': { size: 4 * MB } } },
+          Launcher: { files: { 'Launcher.exe': { size: 2 * MB }, app: { files: { 'UnityPlayer.dll': { size: MB }, data: { files: { level0: { size: 60 * MB } } } } } } },
+          Editor: { files: { 'editor.exe': { size: 3 * MB }, 'help.pdf': { size: 2 * MB } } }
+        }
+      },
+      Windows: { files: { Media: { files: { 'ring.wav': { size: 2 * MB } } } } },
+      Users: { files: { me: { files: { 'a.mkv': { size: 30 * MB }, 'b.jpg': { size: 10 * MB } } } } }
+    })
+    const genres = Object.fromEntries(buildings.map((b) => [b.name, b.genre?.name ?? null]))
+    expect(genres).toMatchObject({ Steam: 'game', Launcher: 'game', Editor: 'tool', Media: null, me: 'video' })
+  })
+
   it('途中で消えたファイルは数えず、ほかは数える', async () => {
     const { size, files } = await count({
       A: { files: { gone: { size: 9 * MB, gone: true }, here: { size: 3 * MB } } }

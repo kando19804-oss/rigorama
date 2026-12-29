@@ -1,3 +1,5 @@
+import type { Genre } from './city-genre'
+
 /** ディスクの街。ドライブを走査した結果を、街を描くのに要る分だけに集計したもの。 */
 
 /** lost=ドライブが見つからなくなった、failed=走査が思いがけず終わった。 */
@@ -43,6 +45,8 @@ export interface CityBuilding {
   largest: CityItem[]
   /** 大きいビルから分かれた棟なら、元のビルの番号。その近くに建てる。 */
   near: number | null
+  /** 中身の種類と、容量に占める割合(0〜1)。分からないか、混ざっていればnull。 */
+  genre: { name: Genre; share: number } | null
 }
 
 export interface CityTotals {

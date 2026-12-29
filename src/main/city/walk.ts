@@ -5,6 +5,7 @@ import {
   type Folder,
   type FolderFiles
 } from '../../shared/city-tally'
+import { GENRES, genreOfFile, NO_GENRES } from '../../shared/city-genre'
 import { cleanText } from '../scan/text'
 
 /** 名前と、大きさなどだけを読む窓口。ファイルの中身は開かない。テストでは差し替える。 */
@@ -137,6 +138,7 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
         else if (real === 'file') files.push(name)
       })
     )
+    if (job.folder) tally.inspectNames(job.folder, files)
     for (const name of folders) {
       const shown = cleanText(name) ?? UNREADABLE_NAME
       const folder = job.folder ? tally.addFolder(job.folder, shown) : tally.addBlock(shown)
@@ -153,7 +155,8 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
 
   const measureAll = async (job: Job, files: readonly string[]): Promise<void> => {
     for (let i = 0; i < files.length; i += FILES_AT_ONCE) {
-      const sum: FolderFiles = { size: 0, count: 0, newest: 0, named: [] }
+      const sum: FolderFiles = { size: 0, count: 0, newest: 0, named: [], genres: NO_GENRES }
+      const genres = GENRES.map(() => 0)
       await Promise.all(
         files.slice(i, i + FILES_AT_ONCE).map(async (name) => {
           const file = await measure(join(job.path, name))
@@ -163,9 +166,12 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
           sum.size += file.size
           sum.count++
           sum.newest = Math.max(sum.newest, file.newest)
+          const genre = genreOfFile(job.folder.place, name, file.size)
+          if (genre) genres[GENRES.indexOf(genre)]! += file.size
           if (file.size >= NAMED_SIZE) sum.named.push({ name: shown(), size: file.size })
         })
       )
+      if (genres.some((size) => size > 0)) sum.genres = genres
       if (job.folder) tally.addFiles(job.folder, sum)
     }
   }

@@ -127,7 +127,11 @@ export class CityModel {
       if (size > (this.sizes.get(id) ?? 0) && kind !== 'rest') this.growing.push(building)
       this.sizes.set(id, size)
       const tower = this.standing.get(id)
-      if (tower) tower.building = building
+      if (tower) {
+        // 中身の種類が変わると姿も変わるので、屋上を光らせて替える
+        if (tower.building.genre?.name !== building.genre?.name) tower.heat = 1
+        tower.building = building
+      }
       else if (!this.queued.has(id)) {
         this.queued.add(id)
         this.queue.push(building)

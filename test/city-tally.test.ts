@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { NO_GENRES } from '../src/shared/city-genre'
 import { CityTally, type Folder } from '../src/shared/city-tally'
 
 const USED = 1_000_000
 const put = (tally: CityTally, to: Folder, size: number): void =>
-  tally.addFiles(to, { size, count: 1, newest: size, named: [] })
+  tally.addFiles(to, { size, count: 1, newest: size, named: [], genres: NO_GENRES })
 
 function town(used = USED): { tally: CityTally; block: Folder; add: (name: string, size: number, to?: Folder) => Folder } {
   const tally = new CityTally(used)
@@ -128,7 +129,7 @@ describe('中の大きいもの', () => {
     const f = tally.addFolder(block, 'mix')
     for (const [name, size] of [['a', 5], ['b', 50], ['c', 20], ['d', 30]] as const) put(tally, tally.addFolder(f, name), size * MB)
     const named = [{ name: 'movie', size: 40 * MB }, { name: 'clip', size: 10 * MB }]
-    tally.addFiles(f, { size: 50 * MB, count: 2, newest: 7, named })
+    tally.addFiles(f, { size: 50 * MB, count: 2, newest: 7, named, genres: NO_GENRES })
     const [building] = tally.read().buildings
     expect(building!.largest.map((i) => i.name)).toEqual(['b', 'movie', 'd', 'c', 'clip'])
     expect(building!.newest).toBe(50 * MB)
