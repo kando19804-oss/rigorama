@@ -1,0 +1,50 @@
+import { defineConfig } from 'electron-vite'
+import type { Plugin } from 'vite'
+import { version } from './package.json'
+import { APP_NAME } from './src/shared/app'
+
+// 完成版の画面は、同梱したファイル以外を読み込めず、外部にも通信できないようにする。
+// 開発中はViteの自動更新が動かなくなるため付けない。
+const CSP = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "font-src 'self'",
+  "img-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'"
+].join('; ')
+
+const contentSecurityPolicy: Plugin = {
+  name: 'rigorama-csp',
+  apply: 'build',
+  transformIndexHtml: () => [
+    {
+      tag: 'meta',
+      attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP },
+      injectTo: 'head-prepend'
+    }
+  ]
+}
+
+const appInfo: Plugin = {
+  name: 'rigorama-info',
+  transformIndexHtml: (html) =>
+    html.replaceAll('%APP_NAME%', APP_NAME).replaceAll('%APP_VERSION%', version)
+}
+
+export default defineConfig({
+  main: {
+    build: {
+      rolldownOptions: {
+        input: { index: 'src/main/index.ts', scan: 'src/main/scan/cli.ts' }
+      }
+    }
+  },
+  preload: {},
+  renderer: {
+    plugins: [appInfo, contentSecurityPolicy],
+    // 小さいフォントがdata:URLに変換されると、上のCSPで止まってしまう
+    build: { assetsInlineLimit: 0 }
+  }
+})

@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>%APP_NAME%</title>
+    <script type="module" src="./src/main.ts"></script>
+  </head>
+  <body>
+    <canvas
+      id="scene"
+      role="img"
+      aria-label="自宅ネットワークの立体図。上から出入口、有線、無線の3階層"
+    ></canvas>
+    <canvas
+      id="pc-scene"
+      role="img"
+      aria-label="自分のPCの立体模型。熱くなるとCPUとGPUが赤く光り、ファンが速く回る"
+    ></canvas>
+    <button id="menu-toggle" aria-controls="menu" aria-expanded="false" aria-label="メニュー"><i></i></button>
+    <div id="menu-back"></div>
+    <nav id="menu" aria-label="メニュー">
+      <div class="at-home">
+        <div class="view-only">
+          <section>
+            <button id="scan" class="primary">スキャン</button>
+            <button id="network" hidden>ネットワークを選ぶ</button>
+          </section>
+          <section>
+            <button id="edit-start" hidden>編集</button>
+            <button id="mask" aria-pressed="false">名前とIPを隠す</button>
+          </section>
+          <section>
+            <button id="export-start">書き出し</button>
+          </section>
+          <section id="sample-menu" hidden>
+            <p>見本</p>
+            <button id="sample-end">見本を終わる</button>
+          </section>
+        </div>
+        <section class="edit-only">
+          <button id="edit-end" class="primary">編集を終わる</button>
+          <button id="edit-add">機器を追加</button>
+        </section>
+      </div>
+      <div class="at-pc">
+        <section>
+          <button id="sensors-open" hidden>温度を測る</button>
+          <button id="case-open">構成</button>
+        </section>
+        <section>
+          <button id="pc-export">書き出し</button>
+        </section>
+        <section id="pc-sample-menu" hidden>
+          <p>見本</p>
+          <button id="pc-sample-end">見本を終わる</button>
+          <button id="mode-idle">待機</button>
+          <button id="mode-game">ゲーム</button>
+          <button id="mode-render">レンダリング</button>
+        </section>
+      </div>
+    </nav>
+    <header>
+      <div>
+        <h1 id="title"></h1>
+        <p class="at-home">
+          <span id="count">0台</span>を検出<span id="sample" hidden>　架空のデータです</span>
+        </p>
+        <p class="at-pc">
+          <span id="pc-power"></span><span id="pc-sample" hidden>　架空のデータです</span>
+        </p>
+        <div id="news" class="at-home" hidden>
+          <span id="news-count"></span>
+          <button id="know-all">すべて「知っている」にする</button>
+        </div>
+      </div>
+      <button id="move" class="primary view-only"></button>
+    </header>
+    <details id="disks" class="at-pc" open>
+      <summary>ディスク<span id="disk-worst"></span></summary>
+      <div id="disk-list"></div>
+    </details>
+    <aside id="details" aria-label="選んだ機器の詳細" hidden>
+      <div id="facts"></div>
+      <button id="know" hidden>「知っている」にする</button>
+      <div id="edit" hidden>
+        <label for="edit-name">名前</label>
+        <input id="edit-name" type="text" maxlength="60" autocomplete="off" />
+        <label for="edit-kind">種類</label>
+        <select id="edit-kind"></select>
+        <label for="edit-layer">階層</label>
+        <select id="edit-layer"></select>
+        <label for="edit-parent">接続先</label>
+        <select id="edit-parent"></select>
+        <div class="edit-actions">
+          <button id="edit-reset">すべて元に戻す</button>
+          <button id="edit-remove" hidden>この機器を消す</button>
+        </div>
+      </div>
+    </aside>
+    <footer class="at-home">
+      <div id="info" aria-live="polite"></div>
+    </footer>
+    <footer class="at-pc">
+      <dl id="readouts"></dl>
+    </footer>
+
+    <dialog id="start" aria-labelledby="start-title">
+      <h2 id="start-title">自宅のネットワークをスキャン</h2>
+      <p id="start-message" role="alert" hidden></p>
+      <div id="start-consent" hidden>
+        <p id="start-notice"></p>
+        <ul>
+          <li>
+            同じネットワークの機器に、pingなどを送ります。会社や学校などで使うときは、先に情報管理部門に連絡してください。
+          </li>
+          <li>調べるのは、このPCが直接つながっている範囲だけです。</li>
+          <li>見つかった機器の情報を、外部に送信することはありません。</li>
+        </ul>
+      </div>
+      <fieldset id="start-targets"></fieldset>
+      <div class="actions">
+        <button id="start-scan" class="primary"></button>
+        <button id="start-sample" hidden>見本を見る</button>
+        <button id="start-close">閉じる</button>
+      </div>
+    </dialog>
+
+    <dialog id="notices" aria-labelledby="notices-title">
+      <h2 id="notices-title">使っている部品のライセンス</h2>
+      <pre id="notices-text" tabindex="0"></pre>
+      <div class="actions"><button id="notices-close">閉じる</button></div>
+    </dialog>
+
+    <dialog id="case" aria-labelledby="case-title">
+      <h2 id="case-title">構成</h2>
+      <h3>ケースの中</h3>
+      <div class="fields">
+        <label for="case-cooler">CPUの冷却</label>
+        <select id="case-cooler">
+          <option value="aio">水冷(ラジエーターは上)</option>
+          <option value="aio-front">水冷(ラジエーターは前)</option>
+          <option value="air">空冷</option>
+        </select>
+        <label for="case-pump">ポンプ</label>
+        <select id="case-pump"></select>
+        <label for="case-gpu">GPUの向き</label>
+        <select id="case-gpu">
+          <option value="vertical">縦置き(ファンが横を向く)</option>
+          <option value="horizontal">横置き(ファンが下を向く)</option>
+        </select>
+        <label for="case-front">前のファン</label>
+        <select id="case-front">
+          <option value="0">なし</option>
+          <option value="1">1個</option>
+          <option value="2">2個</option>
+          <option value="3">3個</option>
+        </select>
+        <label for="case-top">上のファン</label>
+        <select id="case-top">
+          <option value="0">なし</option>
+          <option value="1">1個</option>
+          <option value="2">2個</option>
+          <option value="3">3個</option>
+        </select>
+        <label for="case-rear">後ろのファン</label>
+        <select id="case-rear">
+          <option value="0">なし</option>
+          <option value="1">1個</option>
+          <option value="2">2個</option>
+        </select>
+        <label for="case-memory">メモリの枚数</label>
+        <select id="case-memory">
+          <option value="1">1枚</option>
+          <option value="2">2枚</option>
+          <option value="3">3枚</option>
+          <option value="4">4枚</option>
+        </select>
+      </div>
+      <ul>
+        <li>風の流れと、ケースのファンの回り方は演出です。測定値ではありません。</li>
+        <li>温度が取れない部品の色は、使用率に合わせて変わります。</li>
+        <li>
+          CPUの温度と、ポンプとファンの回転数は、「温度を測る」を押したときだけ読み取ります。ポンプも、測っている間だけ選べます。
+        </li>
+      </ul>
+      <h3>起動</h3>
+      <label class="check">
+        <input id="auto-start" type="checkbox" aria-describedby="auto-start-note" />
+        Windowsと一緒に始める
+      </label>
+      <p id="auto-start-note">窓は出さず、画面右下のアイコンだけで始めます。</p>
+      <p id="case-status" role="status"></p>
+      <div class="actions"><button id="case-close">閉じる</button></div>
+      <button id="notices-open" class="link">使っている部品のライセンス</button>
+      <p id="version">%APP_NAME% %APP_VERSION%</p>
+    </dialog>
+
+    <dialog id="sensors" aria-labelledby="sensors-title">
+      <h2 id="sensors-title">CPUの温度とファンを測る</h2>
+      <p id="sensors-message" role="alert" hidden></p>
+      <ul>
+        <li>読み取りには、Windowsの管理者の許可と、PawnIOというドライバーが必要です。</li>
+        <li>管理者の権限で動くのは、値を読むだけの小さなプログラムです。アプリ全体には与えません。</li>
+        <li>窓を閉じると、読み取りも終わります。次に使うときは、もう一度許可が必要です。</li>
+      </ul>
+      <div class="actions">
+        <button id="sensors-start" class="primary">測る</button>
+        <button id="sensors-site" hidden>PawnIOの公式サイトを開く</button>
+        <button id="sensors-close">閉じる</button>
+      </div>
+    </dialog>
+
+    <dialog id="export" aria-labelledby="export-title">
+      <h2 id="export-title">画像や動画に書き出す</h2>
+      <canvas id="export-preview" role="img" aria-label="書き出す図のプレビュー"></canvas>
+      <label id="export-mask-label" class="check">
+        <input id="export-mask" type="checkbox" />
+        名前、IP、メーカーなどを隠す
+      </label>
+      <p id="export-warning" role="alert" hidden>
+        機器の名前とIPが、そのまま写ります。人に見せるときは気をつけてください。
+      </p>
+      <progress id="export-progress" max="1" aria-label="動画を作る進み具合" hidden></progress>
+      <p id="export-status" role="status"></p>
+      <div class="actions">
+        <button id="export-png" class="primary">画像を保存(PNG)</button>
+        <button id="export-webm" class="primary">動画を保存(10秒、WebM)</button>
+        <button id="export-close"></button>
+      </div>
+    </dialog>
+  </body>
+</html>

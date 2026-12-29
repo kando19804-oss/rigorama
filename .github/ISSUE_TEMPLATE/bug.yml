@@ -1,0 +1,31 @@
+name: 不具合の報告
+description: 動かない、値がおかしい、機器が見つからない、など
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **自宅の機器の名前、IPアドレス、MACアドレスは書かないでください。** ここに書いた内容と画像は、誰でも見られます。
+        画面の写真を付けるときは、家の図の「名前とIPを隠す」をオンにしてください。
+  - type: input
+    id: version
+    attributes:
+      label: 版
+      description: 左のメニューの「構成」の、いちばん下に出ています
+      placeholder: 例 0.9.0
+    validations:
+      required: true
+  - type: input
+    id: parts
+    attributes:
+      label: CPUとGPU
+      placeholder: 例 Ryzen 7 9700X、Radeon RX 9070
+  - type: textarea
+    id: happened
+    attributes:
+      label: 起きたことと、その前にしたこと
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: どうなると思っていたか

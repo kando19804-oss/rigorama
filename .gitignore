@@ -1,0 +1,22 @@
+node_modules/
+out/
+dist/
+*.log
+
+# 自宅の実データはリポジトリに入れない。.localは、実データを使う確認用のスクリプト
+/scan-results/
+/.local/
+
+# 要件や相談の記録は公開しない。doc/ の中の、手元だけのGitで残す
+/doc/
+
+# 個人用の設定
+/.claude/settings.local.json
+/CLAUDE.local.md
+
+# 温度を読む補助プログラムのビルド結果
+/helper/bin/
+/helper/obj/
+
+# 作ったPV
+/pv/out/

@@ -1,0 +1,140 @@
+import '@fontsource/ibm-plex-sans-jp/400.css'
+import '@fontsource/ibm-plex-sans-jp/600.css'
+import '@fontsource/ibm-plex-sans-jp/700.css'
+import './style.css'
+import type { RigoramaApi } from '../../shared/ipc'
+import { create, element } from './dom'
+import { ExportDialog } from './export-dialog'
+import { HOME_TITLE } from './export-home'
+import { HomeScreen } from './home-screen'
+import { SideMenu } from './menu'
+import { PC_TITLE } from './pc/export'
+import { PcScreen } from './pc/screen'
+import { Transition } from './transition'
+
+declare global {
+  interface Window {
+    rigorama: RigoramaApi
+  }
+}
+
+/**
+ * 1コマにかける時間の下限(ミリ秒)。リフレッシュレートの高い画面でも、描きすぎないようにする。
+ * ほかのアプリを使っている間は、さらに半分に落とす。
+ */
+const FRAME_FOCUSED = 1000 / 60
+const FRAME_BACKGROUND = 1000 / 30
+/** 画面の更新は少し早まることがあるので、その分だけ大目に見る(ミリ秒)。 */
+const FRAME_SLACK = 3
+
+const api = window.rigorama
+const page = document.body.classList
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+
+async function start(): Promise<void> {
+  const [sample, config, menuOpen] = await Promise.all([
+    api.loadSample(),
+    api.loadCase(),
+    api.loadMenuOpen()
+  ])
+  const menu = new SideMenu(menuOpen, (open) => {
+    api.saveMenuOpen(open).catch((error: unknown) => console.error(error))
+  })
+  const pc = new PcScreen(api, config)
+  const home = new HomeScreen(api, sample, {
+    onEnterPc: () => transition.go('pc'),
+    onShowHome: () => transition.go('home'),
+    onSampleChange: (isSample) => pc.setSample(isSample),
+    onEditingChange: (editing) => menu.setEditing(editing)
+  })
+  const showPlace = (): void => {
+    const inside = transition.target === 'pc'
+    page.toggle('in-pc', inside)
+    element('title').textContent = inside ? PC_TITLE : HOME_TITLE
+  }
+  const moveLabel = (): string => {
+    if (transition.target === 'home') return `${PC_TITLE}へ`
+    return home.hasDiagram ? `${HOME_TITLE}へ` : 'ネットワークを調べる'
+  }
+  const transition = new Transition(
+    () => {
+      page.add('moving')
+      menu.dismiss()
+      menu.setMoving(true)
+      home.leave()
+    },
+    () => {
+      page.remove('moving')
+      menu.setMoving(false)
+      showPlace()
+    }
+  )
+  showPlace()
+
+  // 開いている間は図の回転を止め、プレビューと同じ角度で書き出す
+  const exportDialog = new ExportDialog(api, () => home.setPaused(false))
+  element('export-start').addEventListener('click', () => {
+    home.setPaused(true)
+    exportDialog.open(home.exportScene(pc.color))
+  })
+  element('pc-export').addEventListener('click', () => exportDialog.open(pc.exportScene()))
+
+  const notices = element<HTMLDialogElement>('notices')
+  element('notices-close').addEventListener('click', () => notices.close())
+  element('notices-open').addEventListener('click', () => {
+    api.loadNotices().then(
+      (text) => {
+        element('notices-text').textContent = text
+        notices.showModal()
+      },
+      (error: unknown) => console.error(error)
+    )
+  })
+
+  api.onShowPc(() => {
+    if (home.isEditing || exportDialog.isOpen) return
+    home.endSample() // 見本のPCには、架空のディスクが出ている
+    transition.go('pc')
+  })
+
+  const move = element('move')
+  move.addEventListener('click', () => {
+    if (transition.target === 'home') transition.go('pc')
+    else if (home.hasDiagram) transition.go('home')
+    else home.begin()
+  })
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.isComposing) return // 日本語の変換を取り消すEscは別
+    if (document.querySelector('dialog[open]')) return
+    if (menu.dismiss()) return
+    if (home.isEditing) home.setEditing(false)
+    else transition.go('pc')
+  })
+
+  let lastFrame = 0
+  const frame = (now: number): void => {
+    requestAnimationFrame(frame)
+    const interval = document.hasFocus() ? FRAME_FOCUSED : FRAME_BACKGROUND
+    if (now - lastFrame < interval - FRAME_SLACK) return
+    const seconds = Math.min(0.05, (now - lastFrame) / 1000 || 0)
+    lastFrame = now
+    const still = reducedMotion.matches
+    transition.step(seconds, still)
+    menu.step(seconds, still)
+    const { dive, show } = transition
+    // 完全に中へ入ったら、隠れている家の図は描かない
+    if (dive < 1) home.frame(seconds, dive, pc.color, menu.left, still)
+    pc.frame(seconds, show, dive === 1, menu.left, still)
+    const label = moveLabel()
+    if (move.textContent !== label) move.textContent = label
+  }
+  requestAnimationFrame(frame)
+}
+
+start().catch((error: unknown) => {
+  console.error(error)
+  element('info').replaceChildren(
+    create('b', '', 'データを読み込めませんでした'),
+    create('span', '', '窓を閉じて、開き直してみてください')
+  )
+})

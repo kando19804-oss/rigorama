@@ -1,0 +1,27 @@
+{
+  "sample": true,
+  "devices": [
+    {"id":"net","name":"インターネット","kind":"internet","ip":"","layer":"gateway","parent":null,"confirmed":true,"link":"","position":{"x":-2.8,"z":-2.6},"size":{"width":1.3,"height":0.5,"depth":1.3},"labelPriority":1,"foundAt":3.1},
+    {"id":"onu","name":"ONU","kind":"onu","ip":"192.168.1.254","layer":"gateway","parent":"net","confirmed":true,"link":"10Gbps","position":{"x":0.2,"z":-2.6},"size":{"width":0.55,"height":0.75,"depth":0.35},"labelPriority":4,"foundAt":2.7},
+    {"id":"rt","name":"ルーター","kind":"router","ip":"192.168.1.1","layer":"gateway","parent":"onu","confirmed":true,"link":"10Gbps","position":{"x":0,"z":0},"size":{"width":1.5,"height":0.32,"depth":0.95},"labelPriority":1,"foundAt":2.2},
+    {"id":"sw","name":"2.5Gハブ","kind":"switch","ip":"192.168.1.2","layer":"wired","parent":"rt","confirmed":true,"link":"10Gbps","position":{"x":0,"z":0},"size":{"width":1.9,"height":0.28,"depth":0.8},"labelPriority":2},
+    {"id":"nas","name":"NAS","kind":"server","ip":"192.168.1.10","layer":"wired","parent":"sw","confirmed":true,"link":"2.5Gbps","position":{"x":-2.8,"z":-2.3},"size":{"width":0.8,"height":0.95,"depth":0.8},"labelPriority":2},
+    {"id":"pve","name":"仮想化サーバー","kind":"server","ip":"192.168.1.11","layer":"wired","parent":"sw","confirmed":true,"link":"2.5Gbps","position":{"x":-3,"z":0.3},"size":{"width":0.8,"height":1.7,"depth":0.9},"labelPriority":2},
+    {"id":"mini","name":"ミニPC","kind":"server","ip":"192.168.1.12","layer":"wired","parent":"sw","confirmed":true,"link":"2.5Gbps","position":{"x":-2.4,"z":2.7},"size":{"width":0.6,"height":0.3,"depth":0.6},"labelPriority":4},
+    {"id":"pc","name":"自作PC","kind":"pc","ip":"192.168.1.20","layer":"wired","parent":"sw","confirmed":true,"link":"2.5Gbps","position":{"x":2.7,"z":-2.2},"size":{"width":0.75,"height":1.45,"depth":1.15},"labelPriority":1,"isSelf":true},
+    {"id":"sub","name":"検証用PC","kind":"pc","ip":"192.168.1.21","layer":"wired","parent":"sw","confirmed":true,"link":"1Gbps","position":{"x":3.1,"z":0.6},"size":{"width":0.6,"height":1,"depth":0.9},"labelPriority":4},
+    {"id":"prn","name":"プリンター","kind":"printer","ip":"192.168.1.40","layer":"wired","parent":"sw","confirmed":true,"link":"100Mbps","position":{"x":0.3,"z":3},"size":{"width":0.95,"height":0.72,"depth":0.75},"labelPriority":5},
+    {"id":"tv","name":"テレビ","kind":"tv","ip":"192.168.1.41","layer":"wired","parent":"sw","confirmed":true,"link":"1Gbps","position":{"x":2.8,"z":3},"size":{"width":1.5,"height":0.9,"depth":0.14},"labelPriority":3},
+    {"id":"game","name":"ゲーム機","kind":"gameConsole","ip":"192.168.1.42","layer":"wired","parent":"sw","confirmed":true,"link":"1Gbps","position":{"x":0,"z":-3},"size":{"width":0.3,"height":0.8,"depth":0.62},"labelPriority":3},
+    {"id":"ap1","name":"1階アクセスポイント","kind":"accessPoint","ip":"192.168.1.3","layer":"wireless","parent":"sw","confirmed":true,"link":"2.5Gbps","position":{"x":-1.7,"z":-0.9},"size":{"width":0.85,"height":0.16,"depth":0.85},"labelPriority":3},
+    {"id":"ap2","name":"2階アクセスポイント","kind":"accessPoint","ip":"192.168.1.4","layer":"wireless","parent":"sw","confirmed":true,"link":"2.5Gbps","position":{"x":1.7,"z":1},"size":{"width":0.85,"height":0.16,"depth":0.85},"labelPriority":3},
+    {"id":"ph1","name":"スマホ","kind":"phone","ip":"192.168.1.101","layer":"wireless","parent":"ap1","confirmed":true,"link":"Wi-Fi 6E","position":{"x":-3.2,"z":-2.9},"size":{"width":0.36,"height":0.72,"depth":0.1},"labelPriority":2},
+    {"id":"tab","name":"タブレット","kind":"tablet","ip":"192.168.1.103","layer":"wireless","parent":"ap1","confirmed":true,"link":"Wi-Fi 6","position":{"x":-3.4,"z":0.7},"size":{"width":0.62,"height":0.8,"depth":0.1},"labelPriority":5},
+    {"id":"spk","name":"スマートスピーカー","kind":"appliance","ip":"192.168.1.120","layer":"wireless","parent":"ap1","confirmed":true,"link":"Wi-Fi 5","position":{"x":-0.3,"z":-3.1},"size":{"width":0.42,"height":0.5,"depth":0.42},"labelPriority":5},
+    {"id":"vac","name":"ロボット掃除機","kind":"appliance","ip":"192.168.1.121","layer":"wireless","parent":"ap1","confirmed":true,"link":"2.4GHz","position":{"x":-1.4,"z":2.3},"size":{"width":0.75,"height":0.18,"depth":0.75},"labelPriority":4},
+    {"id":"ph2","name":"スマホ 2台目","kind":"phone","ip":"192.168.1.102","layer":"wireless","parent":"ap2","confirmed":true,"link":"Wi-Fi 6E","position":{"x":3.4,"z":-0.7},"size":{"width":0.36,"height":0.72,"depth":0.1},"labelPriority":5},
+    {"id":"note","name":"ノートPC","kind":"laptop","ip":"192.168.1.22","layer":"wireless","parent":"ap2","confirmed":true,"link":"Wi-Fi 6E","position":{"x":3.1,"z":3},"size":{"width":0.95,"height":0.62,"depth":0.7},"labelPriority":3},
+    {"id":"cam","name":"玄関カメラ","kind":"camera","ip":"192.168.1.122","layer":"wireless","parent":"ap2","confirmed":true,"link":"2.4GHz","position":{"x":0.7,"z":3.4},"size":{"width":0.32,"height":0.55,"depth":0.32},"labelPriority":4},
+    {"id":"lamp","name":"照明","kind":"appliance","ip":"192.168.1.123","layer":"wireless","parent":"ap2","confirmed":true,"link":"2.4GHz","position":{"x":1.9,"z":-2.5},"size":{"width":0.36,"height":0.45,"depth":0.36},"labelPriority":6}
+  ]
+}

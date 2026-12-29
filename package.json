@@ -1,0 +1,34 @@
+{
+  "name": "rigorama",
+  "version": "0.9.0",
+  "private": true,
+  "description": "PCの中身と家のつながりを、光る立体図で見せるWindowsアプリ",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite build && electron .",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "scan": "electron-vite build --logLevel error && node out/main/scan.js --out scan-results/latest.json",
+    "build:helper": "dotnet build helper -c Release",
+    "dist": "npm run build:helper && node scripts/make-notices.mjs && electron-vite build && electron-builder --config electron-builder.config.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-sans-jp": "6.0.0",
+    "@types/node": "24.19.5",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "mediabunny": "1.66.8",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "koffi": "3.5.1"
+  },
+  "author": "結進舎",
+  "license": "MIT",
+  "repository": "github:kando19804-oss/rigorama"
+}

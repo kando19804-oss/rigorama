@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.web.json",
+  "compilerOptions": { "resolveJsonModule": true, "allowImportingTsExtensions": true },
+  "include": ["*.ts"]
+}

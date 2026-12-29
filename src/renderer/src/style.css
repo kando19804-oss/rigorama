@@ -1,0 +1,907 @@
+:root {
+  color-scheme: dark;
+  --bg: #07151a;
+  --ink: #eefaf9;
+  --dim: #9dbbc0;
+  --line: #24434b;
+  --hot: #ff6a55;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+/* displayを決めた要素でも、hiddenなら必ず消す */
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 'IBM Plex Sans JP', system-ui, sans-serif;
+  overflow: hidden;
+  position: relative;
+}
+
+#scene,
+#pc-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+/* PCの画面は、家の図の上に重ねておき、中に入ったときだけ触れるようにする */
+#pc-scene {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.in-pc #pc-scene {
+  pointer-events: auto;
+}
+
+/* 完全に中へ入ったら、隠れている家の図は合成もさせない */
+.in-pc:not(.moving) #scene {
+  visibility: hidden;
+}
+
+body:not(.in-pc) .at-pc,
+.in-pc .at-home,
+.in-pc #news,
+.in-pc #details {
+  display: none;
+}
+
+#disks {
+  position: absolute;
+  right: 20px;
+  top: 96px;
+  width: 290px;
+  max-height: calc(100vh - 290px);
+  overflow: auto;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgb(5 17 21 / 0.82);
+  font-size: 13px;
+}
+
+#disks summary {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#disks summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+#disks summary::after {
+  content: '＋';
+  color: var(--dim);
+}
+
+#disks[open] summary::after {
+  content: '−';
+}
+
+/* 畳んでいるときだけ、いちばん悪い健康状態を見せる */
+#disk-worst {
+  margin-left: auto;
+}
+
+#disks[open] #disk-worst {
+  visibility: hidden;
+}
+
+#disks section {
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--line);
+}
+
+#disks h2 {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+#disks h2 span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#disks h2 b {
+  flex: none;
+  font-weight: 600;
+}
+
+#disks p {
+  margin: 2px 0 0;
+  color: var(--dim);
+}
+
+#disks p.problem {
+  color: var(--ink);
+}
+
+.health-good {
+  color: #62d6f0;
+}
+
+.health-caution {
+  color: #ffd166;
+}
+
+.health-bad {
+  color: #ff8573;
+}
+
+.volume {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 10px;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.volume span {
+  color: var(--dim);
+  text-align: right;
+}
+
+.volume i {
+  grid-column: 1 / -1;
+  height: 6px;
+  margin-top: 3px;
+  background: #17343c;
+}
+
+.volume i b {
+  display: block;
+  height: 100%;
+  background: #62d6f0;
+}
+
+.volume i b.full {
+  background: var(--hot);
+}
+
+#menu-toggle {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+}
+
+/* 3本の線。上下は枠線、真ん中は背景で描く */
+#menu-toggle i {
+  width: 20px;
+  height: 14px;
+  border: solid var(--ink);
+  border-width: 2px 0;
+  background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat;
+}
+
+/* 左のメニュー。広い窓では図の横に並べ、狭い窓では図に重ねる。幅はmenu.tsと合わせる */
+#menu {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 208px;
+  padding: 76px 12px 16px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  background: rgb(5 17 21 / 0.82);
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition:
+    transform 0.2s,
+    visibility 0.2s;
+}
+
+.menu-open #menu {
+  transform: none;
+  visibility: visible;
+}
+
+#menu::before {
+  content: 'メニュー';
+  position: absolute;
+  left: 72px;
+  top: 26px;
+  font-weight: 600;
+}
+
+#menu button {
+  display: block;
+  width: 100%;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+}
+
+#menu button:hover:enabled:not([aria-pressed='true']) {
+  background: #163540;
+}
+
+#menu button.primary {
+  background: var(--hot);
+}
+
+#menu button.primary:hover:enabled {
+  background: #ff8573;
+}
+
+#menu button[aria-pressed='true'] {
+  background: var(--ink);
+}
+
+#menu section + section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+#menu p {
+  margin: 0 0 2px 14px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+#menu[inert] {
+  color: var(--dim);
+}
+
+#menu[inert] section {
+  opacity: 0.35;
+}
+
+/* 狭い窓で、メニューの外を押したら閉じるための覆い */
+#menu-back {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgb(5 17 21 / 0.55);
+}
+
+header {
+  position: absolute;
+  left: 76px;
+  right: 16px;
+  top: 16px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+header button {
+  flex: none;
+  pointer-events: auto;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(23px, 4vw, 36px);
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+header p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--dim);
+}
+
+#count,
+#pc-power {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+footer {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+header,
+footer {
+  transition: left 0.2s;
+}
+
+#info {
+  min-height: 26px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--dim);
+  max-width: 560px;
+}
+
+#info b {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+#info > span {
+  display: block;
+}
+
+.route {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0.35em;
+}
+
+.hop {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#details {
+  position: absolute;
+  right: 20px;
+  top: 96px;
+  width: 290px;
+  max-height: calc(100vh - 230px);
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgb(5 17 21 / 0.82);
+  font-size: 13px;
+}
+
+#details p {
+  margin: 8px 0 0;
+  color: var(--dim);
+}
+
+#facts dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+dt {
+  color: var(--dim);
+}
+
+dd {
+  margin: 0;
+}
+
+#facts dd {
+  overflow-wrap: anywhere;
+}
+
+#readouts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0;
+}
+
+#readouts dt,
+#readouts p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+#readouts dt {
+  white-space: nowrap;
+}
+
+#readouts dd {
+  font-size: clamp(20px, 5.6vw, 34px);
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#readouts small {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--dim);
+}
+
+#readouts p span {
+  white-space: nowrap;
+}
+
+#readouts .alert {
+  font-weight: 600;
+  color: #ff8573;
+}
+
+#readouts i {
+  display: block;
+  height: 4px;
+  margin: 6px 0 4px;
+  background: #17343c;
+}
+
+#readouts i b {
+  display: block;
+  height: 100%;
+}
+
+.moving footer,
+.moving #move,
+.moving #news,
+.moving #details,
+.moving #disks {
+  visibility: hidden;
+}
+
+/* 模型を見ながら選べるように、広い画面では右に寄せて、後ろも暗くしない */
+@media (min-width: 1100px) {
+  #case {
+    width: 400px;
+    margin-right: 24px;
+  }
+
+  #case::backdrop {
+    background: none;
+  }
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.fields select {
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0e252c;
+  color: var(--ink);
+  font: 15px 'IBM Plex Sans JP', system-ui, sans-serif;
+}
+
+.fields select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+button {
+  font: 600 15px/1 'IBM Plex Sans JP', system-ui, sans-serif;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #0e252c;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+button:hover {
+  background: #163540;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+button.primary {
+  background: var(--hot);
+  border-color: var(--hot);
+  color: #1d0603;
+}
+
+button.primary:hover {
+  background: #ff8573;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #07151a;
+}
+
+body:not(.editing) .edit-only,
+.editing .view-only {
+  display: none;
+}
+
+#news {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffd166;
+}
+
+#news button {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+  pointer-events: auto;
+}
+
+#know {
+  width: 100%;
+  margin-top: 12px;
+  border-color: #ffd166;
+}
+
+#edit {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+#edit label {
+  color: var(--dim);
+}
+
+#edit input,
+#edit select {
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0e252c;
+  color: var(--ink);
+  font: 14px 'IBM Plex Sans JP', system-ui, sans-serif;
+}
+
+#edit input:focus-visible,
+#edit select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+
+.edit-actions button {
+  flex: 1;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0a1d23;
+  color: var(--ink);
+}
+
+dialog::backdrop {
+  background: rgb(5 17 21 / 0.55);
+}
+
+dialog h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+dialog h3 {
+  margin: 20px 0 8px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+button.link {
+  display: block;
+  min-height: 32px;
+  margin: 12px auto 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--dim);
+  text-decoration: underline;
+}
+
+/* 不具合を知らせるときに、どの版か分かるように */
+#version {
+  margin: 4px 0 0;
+  font-size: 13px;
+  text-align: center;
+  color: var(--dim);
+}
+
+#notices {
+  width: min(760px, calc(100vw - 32px));
+}
+
+#notices-text {
+  height: 50vh;
+  margin: 0 0 16px;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+#start-message,
+#sensors-message {
+  margin: 0 0 12px;
+  color: #ffb3a7;
+}
+
+#export {
+  width: min(720px, calc(100vw - 32px));
+}
+
+#export-preview {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: fit-content;
+  margin: 14px 0 0;
+  cursor: pointer;
+}
+
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--hot);
+}
+
+#auto-start-note {
+  margin: 4px 0 0 28px;
+  font-size: 14px;
+  color: var(--dim);
+}
+
+#export-warning {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: #ffd166;
+}
+
+#export-progress {
+  width: 100%;
+  margin-top: 14px;
+  accent-color: var(--hot);
+}
+
+#export-status {
+  min-height: 1.5em;
+  margin: 8px 0;
+  font-size: 14px;
+  text-align: center;
+}
+
+#start-notice {
+  margin: 0;
+  font-weight: 600;
+}
+
+dialog ul {
+  margin: 8px 0 16px;
+  padding-left: 1.3em;
+  font-size: 14px;
+  color: var(--dim);
+}
+
+fieldset {
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0 0 6px;
+  font-size: 14px;
+  color: var(--dim);
+}
+
+.target {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.target + .target {
+  margin-top: 6px;
+}
+
+.target:has(:checked) {
+  border-color: var(--hot);
+  background: #10282f;
+}
+
+.target:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.target input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--hot);
+}
+
+.target b {
+  display: block;
+  font-weight: 600;
+}
+
+.target small {
+  font-size: 13px;
+  color: var(--dim);
+}
+
+@media (width >= 900px) {
+  .menu-open header {
+    left: 228px;
+  }
+
+  .menu-open footer {
+    left: 224px;
+  }
+
+  #menu-back {
+    display: none;
+  }
+}
+
+@media (width < 900px) {
+  #details,
+  #disks {
+    left: 16px;
+    right: 16px;
+    width: auto;
+  }
+
+  #disks {
+    top: 88px;
+  }
+
+  #menu {
+    background: rgb(7 24 30 / 0.97);
+    box-shadow: 8px 0 32px rgb(0 0 0 / 0.45);
+  }
+
+  body:not(.menu-open) #menu-back {
+    display: none;
+  }
+
+  /* 編集中は、図を隠さないように、ボタンを下に横並びで出す。高さはhome-screen.tsと合わせる */
+  .editing #menu {
+    top: auto;
+    right: 0;
+    bottom: 12px;
+    width: auto;
+    padding: 0 16px;
+    overflow: visible;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    transform: none;
+    visibility: visible;
+    transition: none;
+  }
+
+  .editing #menu::before {
+    display: none;
+  }
+
+  .editing #menu .edit-only {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  .editing #menu button {
+    width: auto;
+    border-color: var(--line);
+    background: #0e252c;
+  }
+
+  .editing #menu button.primary {
+    border-color: var(--hot);
+    background: var(--hot);
+  }
+
+  .editing footer {
+    bottom: 68px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #menu,
+  header,
+  footer {
+    transition: none;
+  }
+}

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 脆弱性の報告
+    url: https://github.com/kando19804-oss/rigorama/security/advisories/new
+    about: 悪用できそうな問題は、ここから作者だけに知らせてください

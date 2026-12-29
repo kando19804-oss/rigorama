@@ -1,0 +1,93 @@
+import type { DiskStatus } from './disk'
+import type { Network } from './network'
+import type { CaseConfig, PcMetrics } from './pc'
+import type { SavedNetwork } from './saved'
+import type { ScannedDevice, ScanResult } from './scan-result'
+
+export const CHANNELS = {
+  loadSample: 'sample:load',
+  hasConsent: 'consent:get',
+  giveConsent: 'consent:give',
+  listTargets: 'scan:targets',
+  startScan: 'scan:start',
+  scanUpdate: 'scan:update',
+  loadSaved: 'saved:load',
+  save: 'saved:save',
+  saveExport: 'export:save',
+  pcMetrics: 'pc:metrics',
+  disks: 'pc:disks',
+  watchDisks: 'pc:watch-disks',
+  loadCase: 'pc:load-case',
+  saveCase: 'pc:save-case',
+  showPc: 'pc:show',
+  loadMenuOpen: 'app:load-menu-open',
+  saveMenuOpen: 'app:save-menu-open',
+  startSensors: 'sensors:start',
+  stopSensors: 'sensors:stop',
+  sensorsLost: 'sensors:lost',
+  openDriverSite: 'sensors:open-driver-site',
+  getAutoStart: 'app:get-auto-start',
+  setAutoStart: 'app:set-auto-start',
+  loadNotices: 'app:notices'
+} as const
+
+/** 温度の読み取りを始めた結果。no-driver=PawnIOがない、denied=許可されなかった。 */
+export type SensorStatus = 'running' | 'no-driver' | 'denied' | 'failed'
+
+export const EXPORT_FORMATS = ['png', 'webm'] as const
+export type ExportFormat = (typeof EXPORT_FORMATS)[number]
+
+/** 選べるネットワーク。 */
+export interface TargetSummary {
+  /** スキャンを始めるときに渡す印。IPや範囲を自由に指定することはできない。 */
+  id: string
+  interfaceName: string
+  /** つながっている範囲。 */
+  subnet: string
+  /** そのうち、スキャンする範囲。 */
+  range: string
+  narrowed: boolean
+  gateway: string | null
+}
+
+/** レンダラーから使える機能のすべて。window.rigorama として公開する。 */
+export interface RigoramaApi {
+  loadSample(): Promise<Network>
+  hasConsent(): Promise<boolean>
+  giveConsent(): Promise<void>
+  listTargets(): Promise<TargetSummary[]>
+  /** 同意の前や、別のスキャンの途中では失敗する。 */
+  startScan(targetId: string): Promise<ScanResult>
+  /** スキャンの途中経過を受け取る。 */
+  onScanUpdate(listener: (devices: ScannedDevice[]) => void): void
+  /** 直した内容。keyはnetworkKeyで作る。 */
+  loadSaved(key: string): Promise<SavedNetwork>
+  save(key: string, saved: SavedNetwork): Promise<void>
+  /** 保存先を本人に選んでもらい、書き出す。取りやめたらfalse。 */
+  saveExport(format: ExportFormat, data: Uint8Array): Promise<boolean>
+  /** このPCの稼働状況を、1秒ごとに受け取る。 */
+  onPcMetrics(listener: (metrics: PcMetrics) => void): void
+  /** このPCのディスクの状態を、変わるたびに受け取る。 */
+  onDisks(listener: (disks: DiskStatus[]) => void): void
+  /** ディスクの通知が押されたので、PCの画面を見せてほしいとき。 */
+  onShowPc(listener: () => void): void
+  /** ケースの中の構成。 */
+  loadCase(): Promise<CaseConfig>
+  saveCase(config: CaseConfig): Promise<void>
+  /** 左のメニューを開いているか。 */
+  loadMenuOpen(): Promise<boolean>
+  saveMenuOpen(open: boolean): Promise<void>
+  /** 温度とファンの読み取りを始める。Windowsの許可画面が出る。 */
+  startSensors(): Promise<SensorStatus>
+  stopSensors(): Promise<void>
+  /** 読み取りが、止めていないのに終わったとき。 */
+  onSensorsLost(listener: () => void): void
+  /** PawnIOの公式サイトを、いつものブラウザーで開く。 */
+  openDriverSite(): Promise<void>
+  /** Windowsと一緒に始まるか。Windowsの設定でオフにされていれば、false。 */
+  getAutoStart(): Promise<boolean>
+  /** 変えた後の、実際の状態を返す。 */
+  setAutoStart(on: boolean): Promise<boolean>
+  /** 使っている部品のライセンス。 */
+  loadNotices(): Promise<string>
+}
