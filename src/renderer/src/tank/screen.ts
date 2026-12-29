@@ -2,7 +2,8 @@ import type { RigoramaApi } from '../../../shared/ipc'
 import { UNAVAILABLE } from '../../../shared/pc'
 import { NO_DETAIL, type Creature, type ProcessDetail, type ProcessStatus, type ProcessUpdate } from '../../../shared/processes'
 import { formatBytes } from '../bytes'
-import { create, element, watchSize } from '../dom'
+import { create, element, refresh, watchSize } from '../dom'
+import { WAITING } from '../pc/model'
 import type { Dweller } from './creature'
 import { AppList, cpuShare } from './list'
 import { TankModel } from './model'
@@ -210,6 +211,7 @@ export class TankScreen {
 
   private update(model: TankModel, processes: readonly ProcessStatus[]): void {
     const now = performance.now()
+    const focused = document.activeElement
     // 開いたとき、窓が隠れていた間、PCがスリープしていた間のことは、飛び込みも泡も見せない
     const quietly = now - Math.min(this.drawnAt, this.receivedAt) > MISSED * 1000
     this.receivedAt = now
@@ -222,6 +224,8 @@ export class TankScreen {
     }
     if (!this.timer.quiet) this.list.show(model.apps, this.cores)
     this.showDetail()
+    // 選んでいた魚や一覧の行が消えたら、キーだけでも続けられるように、焦点を水槽に戻す
+    if (focused && (!focused.isConnected || focused.closest('[hidden]'))) this.canvas.focus()
   }
 
   private stepSample(seconds: number): void {
@@ -276,7 +280,8 @@ export class TankScreen {
       this.view.chosen !== null ||
       document.querySelector('dialog[open]') !== null ||
       (focused !== null && focused !== document.body && focused !== this.canvas && focused.matches(':focus-visible'))
-    if (!this.timer.step(seconds, keep, this.list.reading)) return
+    if (keep) return this.wake()
+    if (!this.timer.step(seconds, this.list.reading)) return
     this.view.hovered = null
     document.body.classList.add('quiet')
   }
@@ -288,8 +293,10 @@ export class TankScreen {
   }
 
   private showText(): void {
-    element('tank-note').textContent = this.failed ? FAILED : '動いているプロセス '
-    element('tank-count').textContent = this.failed ? '' : `${(this.model?.count ?? 0).toLocaleString('ja-JP')}個`
+    const waiting = !this.failed && this.receivedAt === -Infinity
+    const count = (this.model?.count ?? 0).toLocaleString('ja-JP')
+    element('tank-note').textContent = this.failed ? FAILED : waiting ? WAITING : '動いているプロセス '
+    element('tank-count').textContent = this.failed || waiting ? '' : `${count}個`
   }
 
   private showScene(): void {
@@ -304,12 +311,12 @@ export class TankScreen {
     const { app, members, memory, cpu } = chosen
     // 説明文から何のアプリかが分かるので、名前と一緒に隠す
     const detail = this.names.hides(app.name) ? NO_DETAIL : this.detail
-    const line = (text: string | null, className = ''): Node[] => (text ? [create('p', className, text)] : [])
+    const line = (text: string | null, className = ''): HTMLElement[] => (text ? [create('p', className, text)] : [])
     const value = (label: string, text: string): HTMLElement =>
       create('div', '', create('dt', '', label), create('dd', text === UNAVAILABLE ? 'missing' : '', text))
     const together = members.length > 1
     const others = app.count > members.length
-    element('tank-facts').replaceChildren(
+    refresh(element('tank-facts'), [
       create('h2', '', this.names.app(app)),
       ...line(detail.description, 'description'),
       ...line(detail.company),
@@ -325,6 +332,6 @@ export class TankScreen {
       ...(detail.services.length ? [create('h3', '', 'サービス')] : []),
       ...detail.services.map((service) => create('p', '', service)),
       ...line(detail.moreServices ? `ほか ${detail.moreServices}個` : null)
-    )
+    ])
   }
 }

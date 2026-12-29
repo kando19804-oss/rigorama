@@ -34,6 +34,15 @@ export function cpuShare(cpu: number, cores: number): string {
   return share <= 0 ? '0%' : share < 0.1 ? '0.1%未満' : `${share.toFixed(1)}%`
 }
 
+interface Part {
+  rows: HTMLElement
+  count: HTMLElement
+  /** Windowsの裏方の側か。 */
+  isBack: boolean
+  /** 今の並び。畳んでいる間は空。 */
+  keys: string[]
+}
+
 interface Row {
   button: HTMLButtonElement
   name: HTMLElement
@@ -70,9 +79,9 @@ export class AppList {
     cpu: element<HTMLButtonElement>('tank-by-cpu'),
     memory: element<HTMLButtonElement>('tank-by-memory')
   }
-  private readonly parts = [
-    { rows: element('tank-apps'), count: element('tank-apps-count'), isBack: false, keys: [] as string[] },
-    { rows: element('tank-back-apps'), count: element('tank-back-count'), isBack: true, keys: [] as string[] }
+  private readonly parts: Part[] = [
+    { rows: element('tank-apps'), count: element('tank-apps-count'), isBack: false, keys: [] },
+    { rows: element('tank-back-apps'), count: element('tank-back-count'), isBack: true, keys: [] }
   ]
   private readonly rows = new Map<string, Row>()
   private order: Order = 'memory'
@@ -91,11 +100,12 @@ export class AppList {
     fold()
     this.panel.addEventListener('pointerenter', () => (this.reading = true))
     this.panel.addEventListener('pointerleave', () => (this.reading = false))
-    for (const details of [this.panel, this.back]) details.addEventListener('toggle', () => this.render(false))
+    for (const details of [this.panel, this.back]) details.addEventListener('toggle', () => this.render())
     for (const order of ['cpu', 'memory'] as const) {
       this.orderButtons[order].addEventListener('click', () => {
         this.order = order
-        this.render(true)
+        for (const part of this.parts) part.keys = [] // 読んでいる間でも並べ直す
+        this.render()
       })
     }
     this.showOrder()
@@ -111,10 +121,7 @@ export class AppList {
   reset(): void {
     this.apps = new Map()
     this.rows.clear()
-    for (const part of this.parts) {
-      part.keys = []
-      part.rows.replaceChildren()
-    }
+    for (const part of this.parts) this.clear(part)
     this.back.open = false
     this.reading = false
   }
@@ -122,12 +129,12 @@ export class AppList {
   show(apps: ReadonlyMap<string, App>, cores: number): void {
     this.apps = apps
     this.cores = cores
-    this.render(false)
+    this.render()
   }
 
   /** 名前を隠すか、出すかが変わったとき。 */
   rename(): void {
-    this.render(false)
+    this.render()
   }
 
   focusRow(key: string): boolean {
@@ -137,22 +144,29 @@ export class AppList {
     return document.activeElement === row.button
   }
 
-  /** resortなら、読んでいる間でも並べ直す。 */
-  private render(resort: boolean): void {
+  private clear(part: Part): void {
+    part.keys = []
+    part.rows.replaceChildren()
+  }
+
+  private render(): void {
     this.showOrder()
-    if (this.panel.hidden || !this.panel.open) return
+    if (this.panel.hidden) return
     for (const part of this.parts) {
       const own = [...this.apps.values()].filter((app) => (app.kind === 'shrimp') === part.isBack)
       put(part.count, `${own.length}種類`)
-      if (part.isBack && !this.back.open) continue
-      // 読んでいる間や、押そうとしている間は、並びを動かさない
-      const hold = !resort && part.keys.length > 0 && (this.reading || part.rows.contains(document.activeElement))
+      if (!this.panel.open || (part.isBack && !this.back.open)) {
+        this.clear(part) // 開いたときに、古い並びや、隠す前の名前を見せない
+        continue
+      }
+      // 読んでいる間や、キーで選んでいる間は、並びを動かさない
+      const hold = part.keys.length > 0 && (this.reading || part.rows.querySelector(':focus-visible') !== null)
       const sorted = sortApps(own, this.order, hold ? part.keys : null)
       const keys = sorted.map((app) => app.key)
       if (keys.length !== part.keys.length || keys.some((key, i) => key !== part.keys[i])) {
         const focused = document.activeElement
         part.rows.replaceChildren(...sorted.map((app) => this.rowOf(app).button))
-        if (focused instanceof HTMLElement && part.rows.contains(focused)) focused.focus()
+        if (focused instanceof HTMLElement && part.rows.contains(focused)) focused.focus({ preventScroll: true })
         part.keys = keys
       }
       for (const app of sorted) this.write(app)
@@ -189,7 +203,9 @@ export class AppList {
     const button = create('button', '', icon, create('span', 'who', row.name, row.count), row.cpu, row.memory)
     const { key } = app
     button.addEventListener('click', () => this.hooks.onPick(key))
-    for (const type of ['pointerenter', 'focus']) button.addEventListener(type, () => this.hooks.onHover(key))
+    button.addEventListener('pointerenter', () => this.hooks.onHover(key))
+    // マウスで欄を閉じて、焦点が戻っただけのときは、目立たせない
+    button.addEventListener('focus', () => button.matches(':focus-visible') && this.hooks.onHover(key))
     for (const type of ['pointerleave', 'blur']) button.addEventListener(type, () => this.hooks.onHover(null))
     this.rows.set(key, { button, ...row })
     return { button, ...row }

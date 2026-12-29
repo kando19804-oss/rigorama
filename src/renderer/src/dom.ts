@@ -16,6 +16,16 @@ export function create<K extends keyof HTMLElementTagNameMap>(
   return node
 }
 
+/** 中身を入れ替える。変わらない要素は残すので、文字を選んでいる途中でも外れない。 */
+export function refresh(parent: HTMLElement, nodes: readonly HTMLElement[]): void {
+  nodes.forEach((node, i) => {
+    const old = parent.children[i]
+    if (!old) parent.append(node)
+    else if (!old.isEqualNode(node)) old.replaceWith(node)
+  })
+  while (parent.children.length > nodes.length) parent.lastElementChild!.remove()
+}
+
 /**
  * canvasの大きさか表示倍率が変わるたびに、新しい大きさと細かさを知らせる。
  * 倍率の違う画面へ移しても見かけの大きさは変わらないので、返した関数を描く前に呼んで確かめる。

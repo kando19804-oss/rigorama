@@ -1,11 +1,13 @@
 import { rgba, type Rgb } from '../color'
 
 const SIZE = 64
-const MAX_SPRITES = 200
 
 /** にじんだ光の画像。毎回グラデーションを作ると重いので、色ごとに使い回す。 */
 export class GlowSprites {
   private readonly sprites = new Map<string, HTMLCanvasElement>()
+
+  /** limitは、ためておく枚数。1度に使う色の数より多くする。 */
+  constructor(private readonly limit = 200) {}
 
   get(color: Rgb): HTMLCanvasElement {
     const key = color.map(Math.trunc).join()
@@ -22,7 +24,7 @@ export class GlowSprites {
     g.fillStyle = gradient
     g.fillRect(0, 0, SIZE, SIZE)
     // 自分のPCの色は少しずつ変わり続けるので、ためすぎないようにする
-    if (this.sprites.size >= MAX_SPRITES) this.sprites.clear()
+    if (this.sprites.size >= this.limit) this.sprites.clear()
     this.sprites.set(key, sprite)
     return sprite
   }

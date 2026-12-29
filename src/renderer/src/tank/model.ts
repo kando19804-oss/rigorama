@@ -155,6 +155,9 @@ export class TankModel {
       })
     })
     for (const s of this.shrimps.values()) {
+      // 窓が狭くなって外に出たものは、中に散らばるように折り返す
+      const width = space.reach(s.z) * 2
+      s.x -= width * Math.round(s.x / width)
       Object.assign(s, { y: 0, rise: 0, flick: 0, fade: 1, face: s.side, length: s.goalLength, activity: activityOf(s.cpu) })
     }
   }

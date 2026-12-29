@@ -16,10 +16,9 @@ export class QuietTimer {
     return was
   }
 
-  /** keepなら、消さずにおく。消し始める瞬間だけ、trueを返す。 */
-  step(seconds: number, keep: boolean, reading: boolean): boolean {
-    if (keep) this.wake()
-    if (keep || this.quiet) return false
+  /** 消し始める瞬間だけ、trueを返す。消さずにおく間は、代わりにwakeを呼ぶ。 */
+  step(seconds: number, reading: boolean): boolean {
+    if (this.quiet) return false
     this.idle += seconds
     this.quiet = this.idle > (reading ? READING_WAIT : WAIT)
     return this.quiet

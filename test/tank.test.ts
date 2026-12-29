@@ -324,6 +324,16 @@ describe('値と動き', () => {
       expect(f.y).toBeLessThan(SURFACE)
     }
   })
+
+  it('動きを減らす設定で窓を狭くしても、エビは画面の中に散らばる', () => {
+    const model = openTank(many(100, (i) => process(i + 1, `service ${i}`, { kind: 'shrimp' })), 1600, 900)
+    model.space.resize(700, 900)
+    model.arrange()
+    const xs = [...model.shrimps.values()].map((s) => model.space.screenX(s.x, s.z))
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...xs)).toBeLessThanOrEqual(700)
+    expect(xs.filter((x) => x < 100 || x > 600).length).toBeLessThan(50) // 端に固まらない
+  })
 })
 
 describe('名前を隠す', () => {
@@ -368,9 +378,9 @@ describe('右の一覧', () => {
 })
 
 describe('文字と操作部を消す', () => {
-  const run = (timer: QuietTimer, seconds: number, keep = false, reading = false): number => {
+  const run = (timer: QuietTimer, seconds: number, reading = false): number => {
     let times = 0
-    for (let i = 0; i < seconds * 10; i++) if (timer.step(0.1, keep, reading)) times++
+    for (let i = 0; i < seconds * 10; i++) if (timer.step(0.1, reading)) times++
     return times
   }
 
@@ -384,13 +394,11 @@ describe('文字と操作部を消す', () => {
     expect(run(timer, 7.9)).toBe(0)
   })
 
-  it('魚を選んでいる間は消さず、一覧を読んでいる間は30秒待つ', () => {
+  it('一覧を読んでいる間は30秒待つ', () => {
     const timer = new QuietTimer()
-    run(timer, 60, true)
+    run(timer, 29, true)
     expect(timer.quiet).toBe(false)
-    run(timer, 29, false, true)
-    expect(timer.quiet).toBe(false)
-    run(timer, 2, false, true)
+    run(timer, 2, true)
     expect(timer.quiet).toBe(true)
   })
 })

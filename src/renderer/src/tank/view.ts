@@ -20,6 +20,10 @@ const FISH_TURNS = 4
 const SHRIMP_TURNS = 8
 /** 体の長さの何倍を1秒に進むと、毎回描き直すか。 */
 const LIVELY_SPEED = 1.1
+/** ためておく、にじむ光の画像の枚数。アプリがどれだけ多くても、使う色はおよそ1100色に収まる。 */
+const GLOWS = 1500
+/** 水はゆっくり動くので、何コマかに1回だけ描き直す。 */
+const WATER_TURNS = 2
 /** 水面の裏に見える、光の筋の列の数。 */
 const GLINT_ROWS = 9
 /** 押したと見なす、最小の広さ(ピクセル)。 */
@@ -58,6 +62,10 @@ export class TankView {
   private readonly fishAlbum: Album<Fish>
   private readonly shrimpAlbum: Album<Shrimp>
   private readonly backdrop = document.createElement('canvas')
+  /** 描いておいた水。 */
+  private readonly scenery = document.createElement('canvas').getContext('2d')!
+  /** 水を描き直すまでの、残りのコマ数。 */
+  private waterTurn = 0
   private readonly ray = sunRay()
   private placed: Placed[] = []
 
@@ -67,19 +75,20 @@ export class TankView {
     private readonly names: TankNames
   ) {
     this.g = canvas.getContext('2d')!
-    this.brush = new Brush(this.g, space, new GlowSprites())
+    this.brush = new Brush(this.g, space, new GlowSprites(GLOWS))
     this.fishAlbum = new Album(FISH_TURNS, this.brush, (fish) => this.brush.fish(fish))
     this.shrimpAlbum = new Album(SHRIMP_TURNS, this.brush, (shrimp) => this.brush.shrimp(shrimp))
   }
 
   resize(width: number, height: number, ratio: number): void {
     this.space.resize(width, height)
-    for (const canvas of [this.canvas, this.backdrop]) {
+    for (const canvas of [this.canvas, this.backdrop, this.scenery.canvas]) {
       canvas.width = Math.max(1, Math.round(width * ratio))
       canvas.height = Math.max(1, Math.round(height * ratio))
     }
-    this.g.setTransform(ratio, 0, 0, ratio, 0, 0)
+    for (const g of [this.g, this.scenery]) g.setTransform(ratio, 0, 0, ratio, 0, 0)
     this.paintBackdrop(ratio)
+    this.waterTurn = 0
     this.fishAlbum.forget(this.placed.flatMap(({ dweller }) => (dweller.type === 'fish' ? [dweller] : [])))
     this.shrimpAlbum.forget(this.placed.flatMap(({ dweller }) => (dweller.type === 'shrimp' ? [dweller] : [])))
   }
@@ -90,8 +99,11 @@ export class TankView {
     const { brush, space } = this
     brush.time = time
     brush.focus = { chosen: this.chosen, app: this.hovered }
-    this.water(time)
-    for (let row = 0; row < GLINT_ROWS; row++) this.glints(row, time)
+    if (this.waterTurn-- <= 0) {
+      this.paintWater(time)
+      this.waterTurn = WATER_TURNS - 1
+    }
+    this.g.drawImage(this.scenery.canvas, 0, 0, space.width, space.height)
     this.ripples(model)
     this.specks(model)
 
@@ -192,10 +204,35 @@ export class TankView {
     bright.addColorStop(1, 'rgba(5,17,21,0)')
     g.fillStyle = bright
     g.fillRect(0, 0, width, height)
+    this.paintFloor(g)
   }
 
-  private water(time: number): void {
-    const { g, space, brush } = this
+  /** 底の線。 */
+  private paintFloor(g: CanvasRenderingContext2D): void {
+    const { space } = this
+    g.lineWidth = 1
+    for (let i = 0; i <= 6; i++) {
+      const y = space.screenY(0, (DEPTH * i) / 6)
+      g.strokeStyle = rgba(LINE, 0.13 * (1 - i * 0.1))
+      g.beginPath()
+      g.moveTo(0, y)
+      g.lineTo(space.width, y)
+      g.stroke()
+    }
+    g.strokeStyle = rgba(LINE, 0.07)
+    g.beginPath()
+    const gap = 1.6
+    const count = Math.ceil(space.half / space.scaleAt(DEPTH) / gap)
+    for (let i = -count; i <= count; i++) {
+      g.moveTo(space.screenX(i * gap, 0), space.screenY(0, 0))
+      g.lineTo(space.screenX(i * gap, DEPTH), space.screenY(0, DEPTH))
+    }
+    g.stroke()
+  }
+
+  /** 水面から差す光、底で揺れる光、水面の裏の光の筋。生き物より後ろのもの。 */
+  private paintWater(time: number): void {
+    const { scenery: g, space, brush } = this
     const { width, height } = space
     g.drawImage(this.backdrop, 0, 0, width, height)
     // 水面から差す光。少し斜めに傾ける
@@ -212,25 +249,8 @@ export class TankView {
     }
     g.restore()
 
-    // 底の線と、揺れる光
-    g.lineWidth = 1
-    for (let i = 0; i <= 6; i++) {
-      const y = space.screenY(0, (DEPTH * i) / 6)
-      g.strokeStyle = rgba(LINE, 0.13 * (1 - i * 0.1))
-      g.beginPath()
-      g.moveTo(0, y)
-      g.lineTo(width, y)
-      g.stroke()
-    }
-    g.strokeStyle = rgba(LINE, 0.07)
-    g.beginPath()
-    const gap = 1.6
-    const count = Math.ceil(space.half / space.scaleAt(DEPTH) / gap)
-    for (let i = -count; i <= count; i++) {
-      g.moveTo(space.screenX(i * gap, 0), space.screenY(0, 0))
-      g.lineTo(space.screenX(i * gap, DEPTH), space.screenY(0, DEPTH))
-    }
-    g.stroke()
+    const before = brush.g
+    brush.g = g
     for (let i = 0; i < 22; i++) {
       const z = (i * 3.7) % DEPTH
       const x = ((i * 2.93 + time * 0.12 * (1 + (i % 3) * 0.4)) % 2) - 1
@@ -241,11 +261,13 @@ export class TankView {
       brush.shine(0, 0, [90, 200, 215], radius, 0.05 + 0.05 * Math.sin(time * 0.9 + i * 1.9))
       g.restore()
     }
+    brush.g = before
+    for (let row = 0; row < GLINT_ROWS; row++) this.glints(g, row, time)
   }
 
   /** 裏から見た水面。ところどころだけが光る。 */
-  private glints(row: number, time: number): void {
-    const { g, space } = this
+  private glints(g: CanvasRenderingContext2D, row: number, time: number): void {
+    const { space } = this
     const z = DEPTH * (1 - row / GLINT_ROWS)
     const half = space.half / space.scaleAt(z) + 0.3
     g.strokeStyle = rgba(GLINT, 0.1 + (0.2 * row) / GLINT_ROWS)

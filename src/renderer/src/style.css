@@ -1297,6 +1297,7 @@ legend {
 .in-tank header,
 .in-tank footer,
 .in-tank #menu,
+.in-tank #menu-back,
 .in-tank #menu-toggle,
 .in-tank #tank-list {
   transition:
@@ -1309,6 +1310,7 @@ legend {
 .in-tank.quiet header,
 .in-tank.quiet footer,
 .in-tank.quiet #menu,
+.in-tank.quiet #menu-back,
 .in-tank.quiet #menu-toggle,
 .in-tank.quiet #tank-list {
   opacity: 0;
@@ -1325,7 +1327,7 @@ legend {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .in-tank :is(header, footer, #menu, #menu-toggle, #tank-list) {
+  .in-tank :is(header, footer, #menu, #menu-back, #menu-toggle, #tank-list) {
     transition: none !important;
   }
 
