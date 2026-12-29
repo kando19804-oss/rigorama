@@ -1,13 +1,14 @@
-import { rgba, type Rgb } from '../color'
+import type { Rgb } from '../color'
 import type { Camera, Projected } from './camera'
 import type { Vec3 } from './geometry'
+import { GlowSprites } from './glow'
 
 /** 画面上の位置。奥行きが付いていてもよい。 */
 export type Spot = readonly [x: number, y: number, ...rest: number[]]
 
 /** 立体図の中の位置を渡して、線、面、光を描く道具。 */
 export class Painter {
-  private readonly glows = new Map<string, HTMLCanvasElement>()
+  private readonly glows = new GlowSprites()
 
   constructor(
     readonly g: CanvasRenderingContext2D,
@@ -92,7 +93,7 @@ export class Painter {
     const before = g.globalAlpha
     g.globalAlpha = before * alpha
     g.globalCompositeOperation = 'lighter'
-    g.drawImage(this.sprite(color), x - radius, y - radius, radius * 2, radius * 2)
+    g.drawImage(this.glows.get(color), x - radius, y - radius, radius * 2, radius * 2)
     g.globalCompositeOperation = 'source-over'
     g.globalAlpha = before
   }
@@ -102,28 +103,7 @@ export class Painter {
     const { g } = this
     const before = g.globalAlpha
     g.globalAlpha = alpha
-    g.drawImage(this.sprite(color), x - radius, y - radius, radius * 2, radius * 2)
+    g.drawImage(this.glows.get(color), x - radius, y - radius, radius * 2, radius * 2)
     g.globalAlpha = before
-  }
-
-  /** にじんだ光の画像。毎回グラデーションを作ると重いので、色ごとに使い回す。 */
-  private sprite(color: Rgb): HTMLCanvasElement {
-    const key = color.map(Math.trunc).join()
-    const cached = this.glows.get(key)
-    if (cached) return cached
-    const sprite = document.createElement('canvas')
-    sprite.width = sprite.height = 64
-    const g = sprite.getContext('2d')!
-    const gradient = g.createRadialGradient(32, 32, 0, 32, 32, 32)
-    gradient.addColorStop(0, 'rgba(255,255,255,1)')
-    gradient.addColorStop(0.15, rgba(color, 0.9))
-    gradient.addColorStop(0.45, rgba(color, 0.22))
-    gradient.addColorStop(1, rgba(color, 0))
-    g.fillStyle = gradient
-    g.fillRect(0, 0, 64, 64)
-    // 自分のPCの色は少しずつ変わり続けるので、ためすぎないようにする
-    if (this.glows.size >= 200) this.glows.clear()
-    this.glows.set(key, sprite)
-    return sprite
   }
 }

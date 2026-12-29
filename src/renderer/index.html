@@ -23,6 +23,12 @@
       tabindex="-1"
       aria-label="ドライブの中身を街にした立体図。最上位のフォルダーが街区、その1つ下のフォルダーがビルで、高さが容量を表す"
     ></canvas>
+    <canvas
+      id="tank-scene"
+      role="img"
+      tabindex="-1"
+      aria-label="動いているプロセスを、光る魚として見せる水槽。メモリが多いほど大きく、CPUを使うほど速く泳ぐ"
+    ></canvas>
     <button id="menu-toggle" aria-controls="menu" aria-expanded="false" aria-label="メニュー"><i></i></button>
     <div id="menu-back"></div>
     <nav id="menu" aria-label="メニュー">
@@ -80,6 +86,18 @@
           <ul id="city-genre-list"></ul>
         </section>
       </div>
+      <div class="at-tank">
+        <section>
+          <button id="tank-mask" aria-pressed="false">名前を隠す</button>
+        </section>
+        <section id="tank-scenes" hidden>
+          <p>見本</p>
+          <button id="tank-idle">待機中</button>
+          <button id="tank-game">ゲームを起動</button>
+          <button id="tank-tabs">ブラウザーを大量に開く</button>
+          <button id="tank-runaway">1つが暴走</button>
+        </section>
+      </div>
     </nav>
     <header>
       <div>
@@ -93,6 +111,9 @@
         <p id="city-count" class="at-city"><span id="city-size"></span><span id="city-files"></span></p>
         <p class="at-city">
           <span id="city-note" role="status"></span><span id="city-sample" hidden>　架空のデータです</span>
+        </p>
+        <p class="at-tank">
+          <span id="tank-note"></span><span id="tank-count"></span><span id="tank-sample" hidden>　架空のデータです</span>
         </p>
         <div id="news" class="at-home" hidden>
           <span id="news-count"></span>
@@ -127,14 +148,35 @@
       <button id="city-close">閉じる</button>
       <div id="city-facts"></div>
     </aside>
+    <details id="tank-list" class="at-tank" open>
+      <summary>アプリ<span id="tank-apps-count"></span></summary>
+      <div id="tank-order">
+        <span>並べ方</span>
+        <button id="tank-by-cpu">CPU</button>
+        <button id="tank-by-memory">メモリ</button>
+      </div>
+      <div id="tank-apps" class="tank-rows"></div>
+      <details id="tank-back">
+        <summary>裏方<span id="tank-back-count"></span></summary>
+        <div id="tank-back-apps" class="tank-rows"></div>
+      </details>
+    </details>
+    <aside id="tank-detail" class="at-tank" aria-label="選んだ魚の中身" hidden>
+      <button id="tank-close">閉じる</button>
+      <div id="tank-facts"></div>
+    </aside>
     <footer class="at-home">
       <div id="info" aria-live="polite"></div>
     </footer>
-    <footer class="at-pc">
+    <footer class="at-pc" id="pc-footer">
       <dl id="readouts"></dl>
+      <button id="tank-open">水槽を見る</button>
     </footer>
     <footer class="at-city">
       <div id="city-info"></div>
+    </footer>
+    <footer class="at-tank">
+      <div id="tank-info">魚を押すと、何のアプリかが分かります</div>
     </footer>
 
     <dialog id="start" aria-labelledby="start-title">

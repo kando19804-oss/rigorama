@@ -1,0 +1,330 @@
+import type { RigoramaApi } from '../../../shared/ipc'
+import { UNAVAILABLE } from '../../../shared/pc'
+import { NO_DETAIL, type Creature, type ProcessDetail, type ProcessStatus, type ProcessUpdate } from '../../../shared/processes'
+import { formatBytes } from '../bytes'
+import { create, element, watchSize } from '../dom'
+import type { Dweller } from './creature'
+import { AppList, cpuShare } from './list'
+import { TankModel } from './model'
+import { TankNames } from './names'
+import { QuietTimer } from './quiet'
+import { SAMPLE_CORES, sampleDetail, SampleProcesses, TANK_SCENES } from './sample'
+import { TankSpace } from './space'
+import { TankView, type ClearRange } from './view'
+
+export const TANK_TITLE = 'プロセスの水槽'
+
+/** PCの画面に重ねて出すのにかける時間(秒)。 */
+const COVER_TIME = 0.7
+/** 右の欄が水槽の横に並ぶ、窓の幅の下限と、その分の幅。style.cssと合わせる。 */
+const NARROW = '(width < 900px)'
+const PANEL_ROOM = 318
+/** 見本の値を変える間隔(秒)。実際の読み取りと同じ。 */
+const SAMPLE_INTERVAL = 1
+/** これより長く描いていないか、値が届いていなければ、その間のことは見せずに追い付く(秒)。 */
+const MISSED = 4
+
+const smooth = (x: number): number => x * x * (3 - 2 * x)
+
+const KIND_LABELS: Record<Creature, string> = {
+  small: 'ブラウザー',
+  big: 'ゲーム',
+  fish: 'そのほかのアプリ',
+  shrimp: 'Windowsの裏方や、常駐するもの'
+}
+const FAILED = 'プロセスを読めませんでした'
+
+/** 動いているプロセスを、水槽の生き物にして見せる画面。PCの画面に重ねて出し、開いている間だけ読む。 */
+export class TankScreen {
+  isOpen = false
+  /** 画面の見え具合(0〜1)。1なら、PCの画面は完全に隠れている。 */
+  cover = 0
+  private readonly canvas = element<HTMLCanvasElement>('tank-scene')
+  private readonly opener = element<HTMLButtonElement>('tank-open')
+  private readonly closer = element<HTMLButtonElement>('tank-close')
+  private readonly maskButton = element<HTMLButtonElement>('tank-mask')
+  private readonly panel = element('tank-detail')
+  private readonly names = new TankNames()
+  private readonly space = new TankSpace()
+  private readonly view: TankView
+  private readonly list: AppList
+  private readonly narrow = matchMedia(NARROW)
+  private readonly checkRatio: () => void
+  private readonly timer = new QuietTimer()
+
+  private model: TankModel | null = null
+  private cores = 1
+  private sample = false
+  private sampleProcesses: SampleProcesses | null = null
+  private sampleAge = 0
+  /** 受け取る読み取りの番号。始まるのを待っている間や、閉じた後はnull。 */
+  private run: number | null = null
+  /** 読み始める依頼の番号。返事を待つ間に閉じたことに気づくために使う。 */
+  private request = 0
+  /** 選んだ魚の、説明文など。 */
+  private detail: ProcessDetail = NO_DETAIL
+  private detailRequest = 0
+  private failed = false
+  /** 最後に描いた時刻と、値が届いた時刻(ミリ秒)。まだなら-Infinity。 */
+  private drawnAt = -Infinity
+  private receivedAt = -Infinity
+  private menuRoom = 0
+
+  constructor(
+    private readonly api: RigoramaApi,
+    /** 開いたか、閉じた。 */
+    private readonly onToggle: () => void
+  ) {
+    this.view = new TankView(this.canvas, this.space, this.names)
+    this.checkRatio = watchSize(this.canvas, (width, height, ratio) => this.view.resize(width, height, ratio))
+    this.list = new AppList(this.narrow, this.names, {
+      onHover: (key) => (this.view.hovered = (key && this.model?.apps.get(key)) || null),
+      onPick: (key) => {
+        const chief = this.model && this.view.chiefOf(this.model, key, this.clearRange())
+        if (!chief) return
+        this.choose(chief)
+        this.closer.focus()
+      }
+    })
+    api.onProcessUpdate((update) => {
+      if (update.run === this.run) this.receive(update)
+    })
+    this.opener.addEventListener('click', () => this.open())
+    this.canvas.addEventListener('click', ({ clientX, clientY }) => {
+      const dweller = this.view.dwellerAt(clientX, clientY)
+      this.choose(dweller === this.view.chosen ? null : dweller)
+    })
+    this.closer.addEventListener('click', () => {
+      const key = this.view.chosen?.app.key
+      this.choose(null)
+      if (!key || !this.list.focusRow(key)) this.canvas.focus()
+    })
+    this.maskButton.addEventListener('click', () => {
+      this.names.masked = !this.names.masked
+      this.maskButton.setAttribute('aria-pressed', String(this.names.masked))
+      this.list.rename()
+      this.showDetail()
+    })
+    for (const scene of TANK_SCENES) {
+      element(`tank-${scene}`).addEventListener('click', () => {
+        this.sampleProcesses?.setScene(scene)
+        this.showScene()
+      })
+    }
+    for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const) {
+      addEventListener(type, () => this.wake(), { passive: true })
+    }
+  }
+
+  /** 見本と実際のプロセスを切り替える。 */
+  setSample(sample: boolean): void {
+    if (sample === this.sample) return
+    this.leave()
+    this.sample = sample
+    element('tank-sample').hidden = element('tank-scenes').hidden = !sample
+  }
+
+  /** PCの画面に戻る。読み取りも止める。 */
+  leave(): void {
+    if (!this.isOpen) return
+    this.request++
+    this.run = this.sampleProcesses = null
+    if (!this.sample) {
+      this.api.stopProcesses().catch((error: unknown) => console.error('読み取りを止められない:', error))
+    }
+    this.choose(null)
+    this.view.hovered = null
+    this.isOpen = false
+    this.wake()
+    this.onToggle()
+    this.opener.focus()
+  }
+
+  /** leftは、メニューの分として左に重なる幅。 */
+  frame(seconds: number, left: number, still: boolean): void {
+    const change = still ? 1 : seconds / COVER_TIME
+    this.cover = this.isOpen ? Math.min(1, this.cover + change) : Math.max(0, this.cover - change)
+    this.canvas.style.opacity = String(smooth(this.cover))
+    const { model } = this
+    if (!model) return
+    if (!this.cover && !this.isOpen) {
+      this.model = null // 閉じたら、値を捨てる
+      this.list.reset()
+      return
+    }
+    this.menuRoom = left
+    this.stepSample(seconds)
+    if (still) model.arrange()
+    else model.step(seconds)
+    this.checkRatio()
+    this.view.draw(model, still, this.clearRange())
+    this.drawnAt = performance.now()
+    if (this.isOpen) this.rest(seconds)
+  }
+
+  private open(): void {
+    if (this.isOpen) return
+    this.names.forget()
+    this.list.reset()
+    this.model = new TankModel(this.space)
+    this.failed = false
+    this.receivedAt = this.drawnAt = -Infinity // 初めの1回は、必ず静かに置く
+    this.isOpen = true
+    this.onToggle()
+    this.canvas.focus()
+    this.choose(null)
+    this.showText()
+    if (this.sample) {
+      this.sampleProcesses = new SampleProcesses()
+      this.sampleAge = 0
+      this.receive({ run: 0, cores: SAMPLE_CORES, processes: this.sampleProcesses.next() })
+      this.showScene()
+      return
+    }
+    void this.begin()
+  }
+
+  private async begin(): Promise<void> {
+    const request = ++this.request
+    try {
+      const first = await this.api.startProcesses()
+      if (request !== this.request) return
+      this.run = first.run
+      this.receive(first)
+    } catch (error) {
+      console.error('プロセスを読み始められない:', error)
+      if (request !== this.request) return
+      this.failed = true
+      this.showText()
+    }
+  }
+
+  private receive({ cores, processes }: ProcessUpdate): void {
+    const { model } = this
+    if (!model) return
+    this.failed = processes === null
+    this.cores = cores
+    if (processes) this.update(model, processes)
+    this.showText()
+  }
+
+  private update(model: TankModel, processes: readonly ProcessStatus[]): void {
+    const now = performance.now()
+    // 開いたとき、窓が隠れていた間、PCがスリープしていた間のことは、飛び込みも泡も見せない
+    const quietly = now - Math.min(this.drawnAt, this.receivedAt) > MISSED * 1000
+    this.receivedAt = now
+    model.receive(processes, quietly)
+    const { hovered, chosen } = this.view
+    if (hovered) this.view.hovered = model.apps.get(hovered.key) ?? null
+    if (chosen) {
+      const next = model.find(chosen)
+      if (next !== chosen) this.choose(next)
+    }
+    if (!this.timer.quiet) this.list.show(model.apps, this.cores)
+    this.showDetail()
+  }
+
+  private stepSample(seconds: number): void {
+    if (!this.sampleProcesses) return
+    this.sampleAge += seconds
+    if (this.sampleAge < SAMPLE_INTERVAL) return
+    this.sampleAge -= SAMPLE_INTERVAL
+    this.receive({ run: 0, cores: SAMPLE_CORES, processes: this.sampleProcesses.next() })
+  }
+
+  /** メニューと右の欄に隠れていない、左右の範囲。 */
+  private clearRange(): ClearRange {
+    const { width } = this.space
+    if (this.timer.quiet) return [0, width]
+    return [this.menuRoom, width - (this.narrow.matches ? 0 : PANEL_ROOM)]
+  }
+
+  private choose(dweller: Dweller | null): void {
+    this.view.chosen = dweller
+    this.panel.hidden = dweller === null
+    this.list.setHidden(dweller !== null)
+    element('tank-info').hidden = dweller !== null
+    if (dweller) {
+      this.view.hovered = null
+      void this.describe(dweller)
+    } else if (this.model) this.list.show(this.model.apps, this.cores)
+    this.showDetail()
+  }
+
+  /** 説明文などは、選んだときにその分だけを調べる。届くまでは、名前と値だけを出しておく。 */
+  private async describe(dweller: Dweller): Promise<void> {
+    const request = ++this.detailRequest
+    this.detail = NO_DETAIL
+    if (this.sample) {
+      this.detail = sampleDetail(dweller.app.name, dweller.members.length)
+      return
+    }
+    try {
+      const detail = await this.api.describeProcesses(dweller.members.map((p) => p.id))
+      if (request !== this.detailRequest || this.view.chosen !== dweller) return
+      this.detail = detail
+      this.showDetail()
+    } catch (error) {
+      console.warn('説明文を読めない:', error) // 選ぶ直前に終わった。名前だけを出す
+    }
+  }
+
+  /** 触らない間、文字と操作部を消す。 */
+  private rest(seconds: number): void {
+    const focused = document.activeElement
+    const keep =
+      this.view.chosen !== null ||
+      document.querySelector('dialog[open]') !== null ||
+      (focused !== null && focused !== document.body && focused !== this.canvas && focused.matches(':focus-visible'))
+    if (!this.timer.step(seconds, keep, this.list.reading)) return
+    this.view.hovered = null
+    document.body.classList.add('quiet')
+  }
+
+  private wake(): void {
+    if (!this.timer.wake()) return
+    document.body.classList.remove('quiet')
+    if (this.model) this.list.show(this.model.apps, this.cores) // 消えていた間は、書き換えていない
+  }
+
+  private showText(): void {
+    element('tank-note').textContent = this.failed ? FAILED : '動いているプロセス '
+    element('tank-count').textContent = this.failed ? '' : `${(this.model?.count ?? 0).toLocaleString('ja-JP')}個`
+  }
+
+  private showScene(): void {
+    for (const scene of TANK_SCENES) {
+      element(`tank-${scene}`).setAttribute('aria-pressed', String(this.sampleProcesses?.scene === scene))
+    }
+  }
+
+  private showDetail(): void {
+    const { chosen } = this.view
+    if (!chosen) return
+    const { app, members, memory, cpu } = chosen
+    // 説明文から何のアプリかが分かるので、名前と一緒に隠す
+    const detail = this.names.hides(app.name) ? NO_DETAIL : this.detail
+    const line = (text: string | null, className = ''): Node[] => (text ? [create('p', className, text)] : [])
+    const value = (label: string, text: string): HTMLElement =>
+      create('div', '', create('dt', '', label), create('dd', text === UNAVAILABLE ? 'missing' : '', text))
+    const together = members.length > 1
+    const others = app.count > members.length
+    element('tank-facts').replaceChildren(
+      create('h2', '', this.names.app(app)),
+      ...line(detail.description, 'description'),
+      ...line(detail.company),
+      create(
+        'dl',
+        '',
+        value('メモリ', formatBytes(memory)),
+        value('CPU', cpu === null ? UNAVAILABLE : cpuShare(cpu, this.cores))
+      ),
+      ...line(KIND_LABELS[app.kind]),
+      ...line(together ? `${members.length}個のプロセスを、1匹にまとめています` : null),
+      ...line(others ? `同じアプリのプロセス ${app.count}個　合計 ${formatBytes(app.memory)}` : null),
+      ...(detail.services.length ? [create('h3', '', 'サービス')] : []),
+      ...detail.services.map((service) => create('p', '', service)),
+      ...line(detail.moreServices ? `ほか ${detail.moreServices}個` : null)
+    )
+  }
+}

@@ -13,6 +13,7 @@ import { SideMenu } from './menu'
 import { PC_TITLE } from './pc/export'
 import { PcScreen } from './pc/screen'
 import { Sonar } from './sonar'
+import { TANK_TITLE, TankScreen } from './tank/screen'
 import { Transition } from './transition'
 
 declare global {
@@ -68,6 +69,11 @@ async function start(): Promise<void> {
     },
     sonar
   )
+  const tank = new TankScreen(api, () => {
+    if (tank.isOpen) city.leave() // 街が始まるのを待っていたら、やめる。2つ同時には開かない
+    page.toggle('in-tank', tank.isOpen)
+    showPlace()
+  })
   const pc = new PcScreen(api, config, (volume, asleep) => city.visit(volume, asleep))
   const home = new HomeScreen(api, sample, {
     onEnterPc: () => transition.go('pc'),
@@ -75,22 +81,33 @@ async function start(): Promise<void> {
     onSampleChange: (isSample) => {
       pc.setSample(isSample)
       city.setSample(isSample)
+      tank.setSample(isSample)
     },
     onEditingChange: (editing) => menu.setEditing(editing),
     sound: sonar
   })
+  /** 街か水槽を開いていたら閉じて、trueを返す。 */
+  const leaveOverlays = (): boolean => {
+    if (city.isOpen) city.leave()
+    else if (tank.isOpen) tank.leave()
+    else return false
+    return true
+  }
   const showPlace = (): void => {
     const inside = transition.target === 'pc'
     page.toggle('in-pc', inside)
-    element('title').textContent = city.isOpen ? CITY_TITLE : inside ? PC_TITLE : HOME_TITLE
+    const over = city.isOpen ? CITY_TITLE : tank.isOpen ? TANK_TITLE : null
+    element('title').textContent = over ?? (inside ? PC_TITLE : HOME_TITLE)
   }
   const moveLabel = (): string => {
-    if (transition.target === 'home' || city.isOpen) return `${PC_TITLE}へ`
+    if (transition.target === 'home' || city.isOpen || tank.isOpen) return `${PC_TITLE}へ`
     return home.hasDiagram ? `${HOME_TITLE}へ` : 'ネットワークを調べる'
   }
   const transition = new Transition(
     () => {
-      city.leave() // 街は、PCの画面の上にだけ重ねる
+      // 街と水槽は、PCの画面の上にだけ重ねる
+      city.leave()
+      tank.leave()
       page.add('moving')
       menu.dismiss()
       menu.setMoving(true)
@@ -128,13 +145,14 @@ async function start(): Promise<void> {
     if (home.isEditing || exportDialog.isOpen) return
     home.endSample() // 見本のPCには、架空のディスクが出ている
     city.leave()
+    tank.leave()
     transition.go('pc')
   })
 
   const move = element('move')
   move.addEventListener('click', () => {
-    if (city.isOpen) city.leave()
-    else if (transition.target === 'home') transition.go('pc')
+    if (leaveOverlays()) return
+    if (transition.target === 'home') transition.go('pc')
     else if (home.hasDiagram) transition.go('home')
     else home.begin()
   })
@@ -142,8 +160,8 @@ async function start(): Promise<void> {
     if (e.key !== 'Escape' || e.isComposing) return // 日本語の変換を取り消すEscは別
     if (document.querySelector('dialog[open]')) return
     if (menu.dismiss()) return
-    if (city.isOpen) city.leave()
-    else if (home.isEditing) home.setEditing(false)
+    if (leaveOverlays()) return
+    if (home.isEditing) home.setEditing(false)
     else transition.go('pc')
   })
 
@@ -161,8 +179,9 @@ async function start(): Promise<void> {
     // 完全に中へ入ったら、隠れている家の図は描かない
     if (dive < 1) home.frame(seconds, dive, pc.color, menu.left, still)
     city.frame(seconds, menu.left, still)
-    // 街に隠れている間は、PCの模型を描かない。値は進める
-    pc.frame(seconds, city.cover < 1 ? show : 0, dive === 1, menu.left, still)
+    tank.frame(seconds, menu.left, still)
+    // 街か水槽に隠れている間は、PCの模型を描かない。値は進める
+    pc.frame(seconds, Math.max(city.cover, tank.cover) < 1 ? show : 0, dive === 1, menu.left, still)
     const label = moveLabel()
     if (move.textContent !== label) move.textContent = label
   }

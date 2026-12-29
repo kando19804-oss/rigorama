@@ -26,8 +26,8 @@ const TEXT_INTERVAL = 0.13
 
 /** ディスクの欄を畳む、窓の幅。style.cssと合わせる。 */
 const NARROW = '(width < 900px)'
-/** 狭いと、畳んだディスクの欄が上に来る。広いと、開いた欄が右に来る。 */
-const NARROW_MARGINS: PcMargins = { top: 136, bottom: 131, right: 0 }
+/** 狭いと、畳んだディスクの欄が上に、「水槽を見る」が数字の上に来る。広いと、開いた欄が右に来る。 */
+const NARROW_MARGINS: PcMargins = { top: 136, bottom: 189, right: 0 }
 const WIDE_MARGINS: PcMargins = { top: 84, bottom: 131, right: 310 }
 
 /** 自分のPCの中の画面。 */
