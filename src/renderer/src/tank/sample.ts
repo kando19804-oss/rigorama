@@ -162,7 +162,7 @@ export class SampleProcesses {
     const { random } = this
     const isOwn = name === 'Rigorama' && !this.running.some((p) => p.status.name === name)
     const habit = isOwn ? 24 : random() < 0.045 ? between(random, 1, 11) : 0
-    const status = { id: ++this.last, name, kind, memory: megabytes * 2 ** 20, cpu: null }
+    const status = { id: ++this.last, name, kind, memory: megabytes * 2 ** 20, cpu: null, hung: false }
     return { status, habit, startedAt: this.time, eager: 0 }
   }
 }

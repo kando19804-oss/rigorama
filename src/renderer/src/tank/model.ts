@@ -14,7 +14,8 @@ import {
 import { between, type Random } from './dice'
 import { appKey, groupProcesses } from './groups'
 import { DEPTH, SURFACE, TankSpace } from './space'
-import { crawl, DIVE_SPEED, DIVE_TIME, lead, newGuide, spreadOut, startle, swim, type Tank } from './swim'
+import { crawl, DIVE_SPEED, DIVE_TIME, foldInto, lead, moodOf, newGuide, spreadOut, startle, swim, type Tank } from './swim'
+import { findWorries, MemoryWatch, type Worry } from './worry'
 
 /** 続けてこの回数だけ見えたら、飛び込ませる。すぐに終わるものまで飛び込むと、泡が止まらない。 */
 const SEEN_ENOUGH = 2
@@ -48,8 +49,12 @@ export class TankModel {
   count = 0
   /** CPUを使い続けているうち、いちばん重いアプリ。 */
   busiest: App | null = null
+  /** 要注意のことと、当てはまる生き物。どちらも急ぐ順。 */
+  worries: Worry[] = []
+  worried: Dweller[] = []
   time = 0
   private seen = new Map<number, Seen>()
+  private readonly memory = new MemoryWatch()
 
   constructor(
     readonly space: TankSpace,
@@ -60,7 +65,7 @@ export class TankModel {
 
   /** 1秒ごとの値を受け取る。quietlyなら、飛び込みや泡を見せずに、初めからいたことにする。 */
   receive(processes: readonly ProcessStatus[], quietly: boolean): void {
-    this.countApps(processes)
+    this.countApps(processes, quietly)
     const before = this.seen
     this.seen = new Map(
       processes.map((p) => {
@@ -104,6 +109,24 @@ export class TankModel {
     }
     for (const app of this.apps.values()) if (app.fish.length < 2) app.guide = null
     for (const p of ready) this.seen.get(p.id)!.shown = true
+    if (quietly) this.memory.forget()
+    this.fret(processes)
+  }
+
+  /** 要注意のものを探し、当てはまる生き物に印を付ける。 */
+  private fret(processes: readonly ProcessStatus[]): void {
+    const growing = this.memory.update(processes)
+    this.worries = findWorries(this.apps.values(), processes, (p) => this.apps.get(appKey(p))!, growing)
+    const found = new Map<Dweller, Worry>()
+    for (const worry of this.worries) {
+      const all = this.dwellersOf(worry.app.key)
+      // 名札が、同じアプリの魚の間を飛び回らないように、前と同じ1匹を選ぶ
+      const same = all.find((d) => d.worry?.kind === 'cpu' && (d.cpu ?? 0) * 2 > (all[0]!.cpu ?? 0))
+      const who = worry.process === null ? (same ?? all[0]) : all.find((d) => d.members.some((p) => p.id === worry.process))
+      if (who) found.set(who, worry)
+    }
+    this.worried = [...found.keys()]
+    for (const d of [...this.fish.values(), ...this.shrimps.values()]) d.worry = found.get(d) ?? null
   }
 
   step(seconds: number): void {
@@ -151,14 +174,14 @@ export class TankModel {
         diving: 0,
         waiting: 0,
         length: Math.min(f.goalLength, widest),
-        activity: activityOf(f.cpu)
+        activity: activityOf(f.cpu),
+        ...moodOf(f)
       })
     })
     for (const s of this.shrimps.values()) {
-      // 窓が狭くなって外に出たものは、中に散らばるように折り返す
-      const width = space.reach(s.z) * 2
-      s.x -= width * Math.round(s.x / width)
-      Object.assign(s, { y: 0, rise: 0, flick: 0, fade: 1, face: s.side, length: s.goalLength, activity: activityOf(s.cpu) })
+      s.x = foldInto(s.x, space.reach(s.z))
+      const { alarm, chill } = moodOf(s)
+      Object.assign(s, { y: 0, rise: 0, flick: 0, fade: 1, face: s.side, length: s.goalLength, activity: activityOf(s.cpu), alarm, chill })
     }
   }
 
@@ -167,7 +190,9 @@ export class TankModel {
     const pool: Map<string, Dweller> = dweller.type === 'fish' ? this.fish : this.shrimps
     if (pool.get(dweller.key) === dweller) return dweller
     const ids = new Set(dweller.members.map((p) => p.id))
-    return this.dwellersOf(dweller.app.key).find((d) => d.members.some((p) => ids.has(p.id))) ?? null
+    // 種類が後から変わると、アプリの鍵も変わるので、ほかも探す
+    const all = [...this.dwellersOf(dweller.app.key), ...this.fish.values(), ...this.shrimps.values()]
+    return all.find((d) => d.members.some((p) => ids.has(p.id))) ?? null
   }
 
   /** アプリの生き物。CPUを多く使っている順。 */
@@ -183,7 +208,7 @@ export class TankModel {
     return { space, water, random, time }
   }
 
-  private countApps(processes: readonly ProcessStatus[]): void {
+  private countApps(processes: readonly ProcessStatus[], quietly: boolean): void {
     const groups = new Map<string, ProcessStatus[]>()
     for (const p of processes) {
       const key = appKey(p)
@@ -202,7 +227,8 @@ export class TankModel {
       app.count = members.length
       app.memory = sum(members, (p) => p.memory)!
       app.cpu = sum(members, (p) => p.cpu)
-      app.busyFor = (app.cpu ?? 0) > BUSY_CPU ? app.busyFor + 1 : 0
+      // 見ていなかった間も使い続けていたかは分からないので、数え直す
+      app.busyFor = (app.cpu ?? 0) > BUSY_CPU ? (quietly ? 0 : app.busyFor) + 1 : 0
       this.apps.set(key, app)
     }
     this.count = processes.length
@@ -255,6 +281,7 @@ export class TankModel {
       mood: between(random, 1, 14),
       fade: quietly ? 1 : 0,
       beat: 0.15,
+      puff: 0,
       push: { x: 0, y: 0, z: 0 },
       slot,
       diving: 0,
@@ -301,7 +328,7 @@ export class TankModel {
   private common(key: string, app: App) {
     return {
       ...{ key, app, members: [], memory: 0, cpu: null, activity: 0, length: 0, goalLength: 0 },
-      ...{ pitch: 0, turn: 0, goal: null },
+      ...{ pitch: 0, turn: 0, goal: null, worry: null, alarm: 0, chill: 0 },
       phase: between(this.random, 0, Math.PI * 2),
       own: this.random()
     }

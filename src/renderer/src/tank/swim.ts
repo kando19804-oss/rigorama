@@ -1,7 +1,7 @@
 import type { Creature } from '../../../shared/processes'
 import { clamp } from '../color'
 import type { Bubbles } from './bubbles'
-import { activityOf, BUSY_COUNT, type App, type Fish, type Shrimp, type Swimmer } from './creature'
+import { activityOf, BUSY_COUNT, type App, type Dweller, type Fish, type Shrimp, type Swimmer } from './creature'
 import { approach, between, type Random } from './dice'
 import { DEPTH, SURFACE, type TankSpace } from './space'
 
@@ -168,6 +168,23 @@ function dive(f: Fish, { water, random }: Tank, seconds: number): boolean {
   return above
 }
 
+/** これだけ増えたら、いちばんふくらむ(バイト)。 */
+const FULL = 900 * 2 ** 20
+
+/** 要注意の姿の、行き着く先。 */
+export const moodOf = ({ worry }: Dweller): { alarm: number; chill: number; puff: number } => ({
+  alarm: worry ? 1 : 0,
+  chill: worry?.kind === 'hung' ? 1 : 0,
+  puff: worry?.kind === 'memory' ? clamp(worry.grown / FULL) : 0
+})
+
+function fret(d: Dweller, seconds: number): void {
+  const mood = moodOf(d)
+  d.alarm = approach(d.alarm, mood.alarm, 1.6, seconds)
+  d.chill = approach(d.chill, mood.chill, 1.5, seconds)
+  if (d.type === 'fish') d.puff = approach(d.puff, mood.puff, 0.8, seconds)
+}
+
 /** 1匹を動かす。水面を通り抜けた瞬間だけ、trueを返す。 */
 export function swim(f: Fish, tank: Tank, seconds: number): boolean {
   if (f.waiting > 0) {
@@ -180,6 +197,8 @@ export function swim(f: Fish, tank: Tank, seconds: number): boolean {
   f.fade = Math.min(1, f.fade + seconds / 1.2)
   f.activity = approach(f.activity, activityOf(f.cpu), 1.4, seconds)
   f.length = approach(f.length, f.goalLength, 0.9, seconds)
+  fret(f, seconds)
+  const loose = 1 - f.chill // 固まったものは、流されもしない
 
   let entered = false
   if (f.diving > 0) entered = dive(f, tank, seconds)
@@ -187,15 +206,17 @@ export function swim(f: Fish, tank: Tank, seconds: number): boolean {
     const { kind } = app
     const own = { kind, length: f.length, level: levelOf(app), activity: f.activity, pace: PACE[kind] }
     const wish = app.guide ? follow(f, app.guide, seconds) : wander(f, own, tank, seconds)
-    const habit = kind === 'big' ? 1 : 0.9 + 0.2 * f.own
+    const habit = (kind === 'big' ? 1 : 0.9 + 0.2 * f.own) * (1 - f.puff * 0.75) * loose
     f.speed = approach(f.speed, wish * habit, f.activity > 0.3 ? 2.6 : 1.1, seconds)
+    f.turn *= loose
+    f.pitch = approach(f.pitch, -0.24, f.chill, seconds)
     advance(f, seconds)
   }
 
-  f.x += f.push.x * seconds
-  f.z += f.push.z * seconds
-  f.y += f.push.y * seconds
-  if (f.diving <= 0) f.y += Math.sin(time * 0.7 + f.own * 20) * 0.05 * seconds
+  f.x += f.push.x * loose * seconds
+  f.z += f.push.z * loose * seconds
+  f.y += f.push.y * loose * seconds
+  if (f.diving <= 0) f.y += Math.sin(time * 0.7 + f.own * 20) * 0.05 * loose * seconds
   f.z = clamp(f.z, 0.15, DEPTH)
   const reach = space.reach(f.z, length)
   if (Math.abs(f.x) >= reach && f.goal && f.goal.x * f.x > 0) f.goal = null // 端に着いたら、引き返す
@@ -204,7 +225,7 @@ export function swim(f: Fish, tank: Tank, seconds: number): boolean {
 
   // 尾びれの速さと振る幅は、泳ぐ速さで決まる
   const strides = f.speed / length
-  f.phase += seconds * Math.min(27, 1.7 + strides * 4.6)
+  f.phase += seconds * Math.min(27, 1.7 + strides * 4.6) * loose
   f.beat = approach(f.beat, 0.13 + 0.5 * clamp(strides / 2.6) + (f.diving > 0 ? 0.15 : 0), 2.5, seconds)
   if (f.activity > 0.6 && f.diving <= 0 && random() < seconds * 5) {
     water.add(f.x - Math.cos(f.yaw) * length * 0.5, f.y, f.z, between(random, 0.02, 0.05))
@@ -212,11 +233,15 @@ export function swim(f: Fish, tank: Tank, seconds: number): boolean {
   return entered
 }
 
+/** 端より外のものを、中に散らばるように折り返す。端に寄せると、1か所に固まる。 */
+export const foldInto = (x: number, reach: number): number => x - reach * 2 * Math.round(x / (reach * 2))
+
 /** エビは底を歩く。働き続けたら、底から泳ぎ出す。 */
 export function crawl(s: Shrimp, tank: Tank, seconds: number): void {
   const { space, water, random } = tank
   const busy = s.app.busyFor > BUSY_COUNT
   s.fade = Math.min(1, s.fade + seconds / 1.5)
+  fret(s, seconds)
   s.activity = approach(s.activity, activityOf(s.cpu), 1.4, seconds)
   s.length = approach(s.length, s.goalLength, 0.9, seconds)
   s.rise = approach(s.rise, busy ? 1 : 0, busy ? 0.7 : 0.9, seconds)
@@ -235,12 +260,13 @@ export function crawl(s: Shrimp, tank: Tank, seconds: number): void {
 
   s.z = clamp(s.z, 0.2, DEPTH)
   const reach = space.reach(s.z)
+  if (Math.abs(s.x) > reach + 0.3) s.x = foldInto(s.x, reach) // 窓が狭くなった
   if (Math.abs(s.x) > reach) {
     s.x = clamp(s.x, -reach, reach)
     if (s.rise <= 0.05) s.side = s.x > 0 ? -1 : 1
   }
   s.face = approach(s.face, s.side, 6, seconds)
-  s.phase += seconds * (1.2 + s.speed * 13 + s.rise * 14)
+  s.phase += seconds * (1.2 + s.speed * 13 + s.rise * 14) * (1 - s.chill)
 }
 
 function walk(s: Shrimp, random: Random, seconds: number): void {
@@ -254,7 +280,7 @@ function walk(s: Shrimp, random: Random, seconds: number): void {
     if (random() < 0.35) s.side = s.side > 0 ? -1 : 1
   }
   const wish = s.activity > 0.05 ? 0.25 + s.activity * 1.7 : s.walking ? 0.16 : 0
-  s.speed = approach(s.speed, wish, 3, seconds)
+  s.speed = approach(s.speed, wish * (1 - s.chill), 3, seconds)
   s.x += s.side * (s.speed - s.flick * 5) * seconds
 }
 

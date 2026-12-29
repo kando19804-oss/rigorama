@@ -1,18 +1,18 @@
-import { clamp, mix, rgba, type Rgb } from '../color'
-import { GlowSprites } from '../scene/glow'
+import { clamp, rgba, type Rgb } from '../color'
+import { GlowSheet } from '../scene/glow'
 import { Album, type Sticker } from './album'
-import { Brush, shrimpPlace } from './brush'
+import { Brush, fishSize, shrimpPlace } from './brush'
 import { BUBBLE_LIFE, type Bubble } from './bubbles'
 import type { App, Dweller, Fish, Shrimp } from './creature'
 import type { TankModel } from './model'
 import type { TankNames } from './names'
 import { DEPTH, SURFACE, WATER_LINE, type TankSpace } from './space'
+import { Tags } from './tags'
 
 const FOAM: Rgb = [190, 245, 250]
 const GLINT: Rgb = [130, 225, 238]
 const LINE: Rgb = [98, 214, 240]
 const WHITE: Rgb = [255, 255, 255]
-const FONT = '"IBM Plex Sans JP", system-ui, sans-serif'
 const CIRCLE = Math.PI * 2
 
 /** ゆっくりした魚は1秒に15回、エビは8回ほど描き直す(1秒60コマのとき)。 */
@@ -20,8 +20,6 @@ const FISH_TURNS = 4
 const SHRIMP_TURNS = 8
 /** 体の長さの何倍を1秒に進むと、毎回描き直すか。 */
 const LIVELY_SPEED = 1.1
-/** ためておく、にじむ光の画像の枚数。アプリがどれだけ多くても、使う色はおよそ1100色に収まる。 */
-const GLOWS = 1500
 /** 水はゆっくり動くので、何コマかに1回だけ描き直す。 */
 const WATER_TURNS = 2
 /** 水面の裏に見える、光の筋の列の数。 */
@@ -38,15 +36,6 @@ const wave = (x: number, z: number, time: number): number =>
 interface Placed {
   dweller: Dweller
   sticker: Sticker<Fish> | Sticker<Shrimp>
-}
-
-const TAG_HEIGHT = 22
-
-interface TagPlace {
-  x: number
-  y: number
-  /** 幅の半分。 */
-  half: number
 }
 
 /** 名札を置いてよい、左右の範囲(ピクセル)。 */
@@ -67,15 +56,17 @@ export class TankView {
   /** 水を描き直すまでの、残りのコマ数。 */
   private waterTurn = 0
   private readonly ray = sunRay()
+  private readonly tags: Tags
   private placed: Placed[] = []
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly space: TankSpace,
-    private readonly names: TankNames
+    names: TankNames
   ) {
     this.g = canvas.getContext('2d')!
-    this.brush = new Brush(this.g, space, new GlowSprites(GLOWS))
+    this.tags = new Tags(this.g, names)
+    this.brush = new Brush(this.g, space, new GlowSheet())
     this.fishAlbum = new Album(FISH_TURNS, this.brush, (fish) => this.brush.fish(fish))
     this.shrimpAlbum = new Album(SHRIMP_TURNS, this.brush, (shrimp) => this.brush.shrimp(shrimp))
   }
@@ -98,6 +89,7 @@ export class TankView {
     const time = still ? 0 : model.time
     const { brush, space } = this
     brush.time = time
+    brush.still = still
     brush.focus = { chosen: this.chosen, app: this.hovered }
     if (this.waterTurn-- <= 0) {
       this.paintWater(time)
@@ -133,7 +125,7 @@ export class TankView {
       this.g.arc(space.screenX(d.x, d.z), space.screenY(d.y, d.z), 1.7 * space.scaleAt(d.z) + 0.4, 0, CIRCLE)
       this.g.fill()
     }
-    this.tags(model, range)
+    this.tag(model, range)
   }
 
   /** その場所にいる生き物。重なっていれば、真ん中に近いもの。 */
@@ -144,7 +136,7 @@ export class TankView {
       if (dweller.type === 'fish' && dweller.waiting > 0) continue
       const { spot } = sticker
       const wide = Math.max(TOUCH[0], spot.size * 0.55 * Math.max(0.4, Math.abs(Math.cos(dweller.yaw))))
-      const high = Math.max(TOUCH[1], spot.size * (dweller.type === 'shrimp' ? 0.5 : dweller.app.look.girth * 1.5))
+      const high = Math.max(TOUCH[1], spot.size * (dweller.type === 'shrimp' ? 0.5 : dweller.app.look.girth * 1.5 + dweller.puff * 0.4))
       const away = Math.hypot((x - spot.x) / wide, (y - spot.y) / high) + dweller.z * 0.004
       if (away >= least) continue
       least = away
@@ -167,11 +159,13 @@ export class TankView {
 
   private fishSticker(item: Fish): Sticker<Fish> {
     const { space } = this
-    const size = item.length * space.fit * space.scaleAt(item.z) * space.unit
+    const size = fishSize(item, space)
     const room = [size * 0.9, size * 0.8, size * 0.9, size * 0.8] as const
     const lively =
       item.app.kind === 'big' ||
       item === this.chosen ||
+      item.alarm > 0.02 ||
+      item.puff > 0.02 ||
       item.diving > 0 ||
       item.waiting > 0 ||
       item.speed / (item.length * space.fit) > LIVELY_SPEED
@@ -182,7 +176,7 @@ export class TankView {
     const { x, y, size } = shrimpPlace(item, this.space)
     const room = [size * 1.1, size * 0.95, size * 1.1, size * 0.4] as const
     const lively =
-      item === this.chosen || item.activity > 0.05 || item.rise > 0 || item.flick > 0 || Math.abs(item.face) < 0.95
+      item === this.chosen || item.alarm > 0.02 || item.activity > 0.05 || item.rise > 0 || item.flick > 0 || Math.abs(item.face) < 0.95
     return { item, lively, spot: { x, y, size, room } }
   }
 
@@ -354,49 +348,28 @@ export class TankView {
     if (b.color) this.brush.shine(x, y, b.color, radius * 2.4, alpha * 0.4)
   }
 
-  /** 選んだ魚か、一覧で乗せているアプリと、いちばん重いアプリに、名札を付ける。 */
-  private tags(model: TankModel, range: ClearRange): void {
-    const { hovered, chosen } = this
-    const main = chosen ?? (hovered && this.chiefOf(model, hovered.key, range))
-    const placed = main && this.tag(main, true, range, null)
-    const { busiest } = model
-    if (!busiest || busiest === (chosen?.app ?? hovered)) return
-    const [worker] = model.dwellersOf(busiest.key)
-    if (worker) this.tag(worker, false, range, placed)
-  }
-
-  /** 置いた場所を返す。otherは、重ねたくない、もう1つの名札。 */
-  private tag(dweller: Dweller, bright: boolean, [left, right]: ClearRange, other: TagPlace | null): TagPlace | null {
-    const { g, space } = this
-    const { spot } = this.placed.find((p) => p.dweller === dweller)?.sticker ?? {}
-    if (!spot || (dweller.type === 'fish' && dweller.waiting > 0)) return null
-    const { app } = dweller
-    const text = this.names.app(app)
-    const body = spot.size * (dweller.type === 'shrimp' ? 0.5 : app.look.girth)
-    g.font = `600 ${bright ? 15 : 14}px ${FONT}`
-    g.textAlign = 'center'
-    const half = g.measureText(text).width / 2 + 16
-    const x = Math.max(left + half, Math.min(right - half, spot.x))
-    const above = spot.y - body - 26 > space.height * WATER_LINE + 10
-    let y = above ? spot.y - body - 26 : spot.y + body + 34
-    if (other && Math.abs(y - other.y) < TAG_HEIGHT && Math.abs(x - other.x) < half + other.half) {
-      y = other.y + (y < other.y ? -TAG_HEIGHT : TAG_HEIGHT)
+  /** 要注意のもの、選んだ魚か一覧で乗せているアプリ、いちばん重いアプリの順に、名札を付ける。 */
+  private tag(model: TankModel, [left, right]: ClearRange): void {
+    const { hovered, chosen, tags } = this
+    const { height } = this.space
+    const room = { left, right, top: height * WATER_LINE, bottom: height - 12 }
+    const put = (dweller: Dweller, bright: boolean): void => {
+      const { spot } = this.placed.find((p) => p.dweller === dweller)?.sticker ?? {}
+      if (spot && !(dweller.type === 'fish' && dweller.waiting > 0)) tags.put(dweller, spot, bright, dweller.worry, room)
     }
-    const color = app.look.color
-    g.strokeStyle = rgba(color, 0.7)
-    g.lineWidth = 1
-    g.beginPath()
-    const isAbove = y < spot.y
-    g.moveTo(spot.x, spot.y + (isAbove ? -body - 6 : body + 6))
-    g.lineTo(x, y + (isAbove ? 6 : -14))
-    g.stroke()
-    g.lineJoin = 'round'
-    g.lineWidth = 5
-    g.strokeStyle = 'rgba(5,17,21,.85)'
-    g.strokeText(text, x, y)
-    g.fillStyle = bright ? '#fff' : rgba(mix(color, WHITE, 0.55), 1)
-    g.fillText(text, x, y)
-    return { x, y, half }
+    const told = new Set<App>()
+    for (const dweller of model.worried) {
+      told.add(dweller.app)
+      if (dweller !== chosen) put(dweller, false)
+    }
+    const main = chosen ?? (hovered && !told.has(hovered) ? this.chiefOf(model, hovered.key, [left, right]) : null)
+    if (main) put(main, true)
+    const { busiest } = model
+    if (busiest && !told.has(busiest) && busiest !== (chosen?.app ?? hovered)) {
+      const [worker] = model.dwellersOf(busiest.key)
+      if (worker) put(worker, false)
+    }
+    tags.draw()
   }
 }
 

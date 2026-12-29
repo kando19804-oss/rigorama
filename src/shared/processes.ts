@@ -13,6 +13,8 @@ export interface ProcessStatus {
   memory: number
   /** 1コアを使い切ると100。始まったばかりで、まだ測れなければnull。 */
   cpu: number | null
+  /** 見えている窓を、Windowsが「応答なし」と見なしているか。 */
+  hung: boolean
 }
 
 export interface ProcessUpdate {

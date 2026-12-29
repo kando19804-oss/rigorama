@@ -1,5 +1,6 @@
 import type { Creature, ProcessStatus } from '../../../shared/processes'
 import { clamp, type Rgb } from '../color'
+import type { Worry } from './worry'
 
 /** 名前から決まる姿。起動し直しても変わらない。 */
 export interface Look {
@@ -71,12 +72,19 @@ interface Inhabitant extends Swimmer {
   /** 尾びれや脚の、動きの進み具合。 */
   phase: number
   fade: number
+  /** 要注意の理由。なければnull。 */
+  worry: Worry | null
+  /** オレンジの光の強さと、固まって色が抜けた度合い(0〜1)。急には変えない。 */
+  alarm: number
+  chill: number
 }
 
 export interface Fish extends Inhabitant {
   type: 'fish'
   /** 尾を振る幅。 */
   beat: number
+  /** メモリが増え続けて、フグのようにふくらんだ度合い(0〜1)。 */
+  puff: number
   /** ほかの魚から離れる速さ。 */
   push: { x: number; y: number; z: number }
   /** 群れの中の位置。 */

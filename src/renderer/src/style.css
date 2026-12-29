@@ -5,6 +5,8 @@
   --dim: #9dbbc0;
   --line: #24434b;
   --hot: #ff6a55;
+  /* 要注意の理由を書く色。--hotの地や枠の中でも読めるように、明るくする */
+  --alarm: #ffb0a2;
 }
 
 * {
@@ -575,6 +577,20 @@ footer {
   color: var(--ink);
 }
 
+#tank-detail .worry {
+  margin: 12px 0 0;
+  padding: 9px 10px;
+  border-left: 3px solid var(--hot);
+  background: rgb(255 106 85 / 0.1);
+  color: var(--ink);
+}
+
+#tank-detail .worry b {
+  display: block;
+  color: var(--alarm);
+  font-variant-numeric: tabular-nums;
+}
+
 #tank-detail dl {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -633,6 +649,82 @@ footer {
   color: var(--dim);
 }
 
+/* 要注意の数は、畳んでいるときだけ、見出しに出す */
+#tank-worry-count {
+  margin-left: auto;
+  color: var(--alarm);
+  font-size: 13px;
+  font-style: normal;
+}
+
+#tank-list summary #tank-worry-count:not([hidden]) + span {
+  margin-left: 0;
+}
+
+#tank-list[open] #tank-worry-count {
+  display: none;
+}
+
+#tank-list[open] summary #tank-worry-count + span {
+  margin-left: auto;
+}
+
+#tank-worry {
+  margin: 0 -2px 8px;
+  padding: 6px 0 4px;
+  border: 1px solid rgb(255 106 85 / 0.55);
+  border-radius: 6px;
+  background: rgb(255 106 85 / 0.09);
+}
+
+#tank-worry p {
+  margin: 0;
+  padding: 0 8px 2px;
+  color: var(--alarm);
+  font-weight: 600;
+}
+
+#tank-worry button {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 0 7px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+#tank-worry button:hover {
+  background: rgb(255 106 85 / 0.16);
+}
+
+#tank-worry button:focus-visible {
+  outline-offset: -2px;
+}
+
+#tank-worry svg {
+  grid-row: span 2;
+  align-self: center;
+}
+
+#tank-worry b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+#tank-worry i {
+  color: var(--alarm);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
 #tank-back {
   margin-top: 6px;
   border-top: 1px solid var(--line);
@@ -679,7 +771,8 @@ footer {
   outline-offset: -2px;
 }
 
-.tank-rows svg {
+.tank-rows svg,
+#tank-worry svg {
   width: 20px;
   height: 20px;
   fill: none;

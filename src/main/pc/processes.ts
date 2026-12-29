@@ -3,6 +3,7 @@ import { win32 } from 'node:path'
 import { GAME_FOLDERS } from '../../shared/city-genre'
 import type { Creature, ProcessDetail, ProcessStatus, ProcessUpdate } from '../../shared/processes'
 import { cleanText, uniqueTexts } from '../scan/text'
+import { openHungFinder } from './hung'
 import { ProcessCounters, type ProcessReading } from './pdh'
 import { openPrograms, type Programs, type VersionInfo } from './programs'
 
@@ -91,7 +92,8 @@ export class ProcessTracker {
 
   constructor(private readonly pathOf: (pid: number) => string | null) {}
 
-  update({ memory, cpu }: ProcessReading): ProcessStatus[] {
+  /** hungは、固まっているプロセスの番号。 */
+  update({ memory, cpu }: ProcessReading, hung: ReadonlySet<number> = new Set()): ProcessStatus[] {
     const usage = new Map(cpu.map(({ name, value }) => [name, value]))
     const before = this.known
     this.known = new Map()
@@ -112,12 +114,13 @@ export class ProcessTracker {
       found.push([entry, instance, value])
     }
     if (arrived) this.matchKinds()
-    return found.map(([{ id, name, kind }, instance, value]) => ({
+    return found.map(([{ id, name, pid, kind }, instance, value]) => ({
       id,
       name: cleanText(name) ?? '名前のないプロセス',
       kind,
       memory: Math.max(0, value),
-      cpu: usage.get(instance) ?? null
+      cpu: usage.get(instance) ?? null,
+      hung: hung.has(pid)
     }))
   }
 
@@ -135,7 +138,10 @@ export class ProcessTracker {
     const all = [...this.known.values()]
     // 読めたものが先に終わっていたら、前に合わせたものから引き継ぐ
     for (const { name, kind, blind } of all) if (blind && kind !== 'shrimp') kinds.set(name.toLowerCase(), kind)
-    for (const { name, kind, blind } of all) if (!blind) kinds.set(name.toLowerCase(), kind)
+    // 読めたものどうしで食い違ったら、見つけた順番によらないように、裏方でないほうに合わせる
+    const sighted = all.filter((entry) => !entry.blind)
+    for (const { name, kind } of sighted) if (kind === 'shrimp') kinds.set(name.toLowerCase(), kind)
+    for (const { name, kind } of sighted) if (kind !== 'shrimp') kinds.set(name.toLowerCase(), kind)
     for (const entry of all) {
       if (entry.blind) entry.kind = kinds.get(entry.name.toLowerCase()) ?? entry.kind
     }
@@ -146,6 +152,8 @@ export class ProcessTracker {
 export interface ProcessSources {
   counters(): Pick<ProcessCounters, 'read' | 'close'>
   programs(): Programs
+  /** 固まっているプロセスの番号を調べる口。 */
+  hung(): () => ReadonlySet<number>
   /** 今つながっている、このPCのドライブ名。例: C: */
   localDrives(): string[]
 }
@@ -153,6 +161,7 @@ export interface ProcessSources {
 export const processSources = (localDrives: () => string[]): ProcessSources => ({
   counters: () => new ProcessCounters(),
   programs: openPrograms,
+  hung: openHungFinder,
   localDrives
 })
 
@@ -160,6 +169,7 @@ export const processSources = (localDrives: () => string[]): ProcessSources => (
 export class ProcessMonitor {
   private counters: ReturnType<ProcessSources['counters']> | null = null
   private programs: Programs | null = null
+  private findHung: (() => ReadonlySet<number>) | null = null
   private tracker: ProcessTracker | null = null
   private timer: NodeJS.Timeout | null = null
   private run = 0
@@ -255,10 +265,21 @@ export class ProcessMonitor {
   private read(): ProcessUpdate {
     try {
       const reading = this.counters?.read()
-      return this.update(reading && this.tracker ? this.tracker.update(reading) : null)
+      return this.update(reading && this.tracker ? this.tracker.update(reading, this.hung()) : null)
     } catch (error) {
       console.warn('プロセスを読めない:', error instanceof Error ? error.message : error)
       return this.update(null)
+    }
+  }
+
+  /** 調べられなくても、ほかの値は出す。 */
+  private hung(): ReadonlySet<number> {
+    try {
+      return (this.findHung ??= this.sources.hung())()
+    } catch (error) {
+      console.warn('固まっているものを調べられない:', error instanceof Error ? error.message : error)
+      this.findHung = () => new Set() // 毎秒くり返し失敗しないようにする
+      return new Set()
     }
   }
 

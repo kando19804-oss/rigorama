@@ -13,6 +13,8 @@ import { TankNames } from '../src/renderer/src/tank/names'
 import { QuietTimer } from '../src/renderer/src/tank/quiet'
 import { sampleDetail, SampleProcesses } from '../src/renderer/src/tank/sample'
 import { DEPTH, SURFACE, TankSpace } from '../src/renderer/src/tank/space'
+import { placeTag, type Box } from '../src/renderer/src/tank/tags'
+import { adviceFor, LONG_BUSY, MemoryWatch } from '../src/renderer/src/tank/worry'
 import type { Creature, ProcessStatus } from '../src/shared/processes'
 
 const MB = 2 ** 20
@@ -22,6 +24,7 @@ const process = (id: number, name: string, extra: Partial<ProcessStatus> = {}): 
   kind: 'fish',
   memory: 50 * MB,
   cpu: 0,
+  hung: false,
   ...extra
 })
 const many = (count: number, make: (i: number) => ProcessStatus): ProcessStatus[] =>
@@ -325,14 +328,203 @@ describe('値と動き', () => {
     }
   })
 
-  it('動きを減らす設定で窓を狭くしても、エビは画面の中に散らばる', () => {
+  it.each([true, false])('窓を狭くしても、エビは画面の中に散らばる(動きを減らす設定: %s)', (still) => {
     const model = openTank(many(100, (i) => process(i + 1, `service ${i}`, { kind: 'shrimp' })), 1600, 900)
     model.space.resize(700, 900)
-    model.arrange()
+    if (still) model.arrange()
+    else model.step(1 / 30)
     const xs = [...model.shrimps.values()].map((s) => model.space.screenX(s.x, s.z))
     expect(Math.min(...xs)).toBeGreaterThanOrEqual(0)
     expect(Math.max(...xs)).toBeLessThanOrEqual(700)
     expect(xs.filter((x) => x < 100 || x > 600).length).toBeLessThan(50) // 端に固まらない
+  })
+})
+
+describe('メモリの見張り', () => {
+  /** 1秒ごとのメモリ(MB)を渡し、知らせた時刻(秒)と、最後に増えた量(MB)を返す。 */
+  const watch = (seconds: number, memory: (second: number) => number) => {
+    const log = new MemoryWatch()
+    const told: number[] = []
+    let grown = 0
+    for (let s = 0; s < seconds; s++) {
+      const growing = log.update([process(1, 'a', { memory: memory(s) * MB })])
+      if (growing.has(1)) told.push(s)
+      grown = (growing.get(1) ?? 0) / MB
+    }
+    return { from: told[0] ?? null, times: told.length, grown }
+  }
+
+  it('3分以上増え続け、300MB以上増えたら知らせる', () => {
+    const { from, grown } = watch(300, (s) => 200 + s * 2)
+    expect(from).toBeGreaterThanOrEqual(180)
+    expect(from).toBeLessThan(245)
+    expect(grown).toBeCloseTo(299 * 2, 0)
+  })
+
+  it('ゆっくりでも、増え続ければ知らせる。増え方がわずかなら、知らせない', () => {
+    expect(watch(900, (s) => 100 + s * 0.7).from).toBeGreaterThan(400)
+    expect(watch(3600, (s) => 100 + s * 0.3).from).toBeNull()
+  })
+
+  it('初めに一気に増えて落ち着いたものや、増え減りをくり返すものは、知らせない', () => {
+    expect(watch(900, (s) => (s < 20 ? 50 + s * 60 : 1250 + Math.min(20, s / 40))).from).toBeNull()
+    expect(watch(1800, (s) => 200 + (s % 150) * 6).from).toBeNull()
+  })
+
+  it('途中で少し減りながらでも、増え続けていれば知らせる', () => {
+    expect(watch(400, (s) => 200 + s * 3 - (s % 10) * 8).from).not.toBeNull()
+  })
+
+  it('増えるのが止まれば、2分以内にやめる', () => {
+    const { times } = watch(900, (s) => 200 + Math.min(s, 300) * 2)
+    expect(times).toBeGreaterThan(0)
+    expect(times).toBeLessThan(300 - 180 + 120)
+  })
+
+  it('ほかのプロセスの値と混ざらず、終わったものは忘れる', () => {
+    const log = new MemoryWatch()
+    const at = (s: number) => [process(1, 'a', { memory: (100 + s * 3) * MB }), process(2, 'a', { memory: 500 * MB })]
+    for (let s = 0; s < 260; s++) log.update(at(s))
+    expect([...log.update(at(260)).keys()]).toEqual([1])
+    log.update([])
+    expect(log.update(at(261)).size).toBe(0)
+  })
+})
+
+describe('要注意', () => {
+  const worries = (model: TankModel) => model.worries.map((w) => `${w.kind} ${w.app.name}`)
+  const receive = (model: TankModel, list: ProcessStatus[], times: number): void => {
+    for (let i = 0; i < times; i++) model.receive(list, false)
+  }
+  const BUSY = { cpu: 90 }
+
+  it('CPUを3分使い続けたら知らせ、収まればやめる', () => {
+    const list = [process(1, 'a', BUSY), process(2, 'b', { cpu: 20 })]
+    const model = openTank(list)
+    receive(model, list, LONG_BUSY - 2)
+    expect(worries(model)).toEqual([])
+    receive(model, list, 1)
+    expect(worries(model)).toEqual(['cpu a'])
+    expect(model.worries[0]!.reason).toBe('CPUを使い続けています　3分')
+    expect(model.fish.get('#1')!.worry).toBe(model.worries[0])
+    expect(model.fish.get('#2')!.worry).toBeNull()
+    receive(model, [process(1, 'a', { cpu: 5 })], 1)
+    expect(worries(model)).toEqual([])
+    expect(model.fish.get('#1')!.worry).toBeNull()
+  })
+
+  it('見ていなかった時間は、使い続けたことにしない', () => {
+    const list = [process(1, 'a', BUSY)]
+    const model = openTank(list)
+    receive(model, list, LONG_BUSY - 2)
+    model.receive(list, true)
+    receive(model, list, 10)
+    expect(worries(model)).toEqual([])
+  })
+
+  it('ゲームは、CPUを使い続けても知らせない。固まったら知らせる', () => {
+    const list = [process(1, 'g', { ...BUSY, kind: 'big' })]
+    const model = openTank(list)
+    receive(model, list, LONG_BUSY + 5)
+    expect(worries(model)).toEqual([])
+    receive(model, [{ ...list[0]!, hung: true }], 1)
+    expect(worries(model)).toEqual(['hung g'])
+  })
+
+  it('急ぐ順に3つまで。1つのアプリには1つだけ', () => {
+    const list = [
+      ...['a', 'b', 'c', 'd'].map((name, i) => process(i + 1, name, { cpu: 60 + i * 10 })),
+      process(9, 'd', { hung: true })
+    ]
+    const model = openTank(list)
+    receive(model, list, LONG_BUSY)
+    expect(worries(model)).toEqual(['hung d', 'cpu c', 'cpu b'])
+    expect(model.worried.map((d) => d.members[0]!.id)).toEqual([9, 3, 2])
+  })
+
+  it('同じアプリの中では、同じ1匹に付け続ける', () => {
+    const at = (a: number, b: number) => [process(1, 'a', { cpu: a }), process(2, 'a', { cpu: b })]
+    const model = openTank(at(80, 60))
+    receive(model, at(80, 60), LONG_BUSY)
+    const [first] = model.worried
+    receive(model, at(60, 80), 1)
+    expect(model.worried).toEqual([first])
+    receive(model, at(1, 99), 1)
+    expect(model.worried[0]).not.toBe(first)
+  })
+
+  it('固まった魚はその場で止まり、戻ればまた泳ぐ', () => {
+    const frozen = [process(1, 'a', { hung: true })]
+    const model = openTank([process(1, 'a')])
+    run(model, frozen, 8)
+    const fish = model.fish.get('#1')!
+    const before = [fish.x, fish.y, fish.z, fish.phase]
+    run(model, frozen, 5)
+    for (const [i, now] of [fish.x, fish.y, fish.z, fish.phase].entries()) expect(now).toBeCloseTo(before[i]!, 1)
+    expect(fish.chill).toBeGreaterThan(0.99)
+    run(model, [process(1, 'a')], 8)
+    expect(fish.chill).toBeLessThan(0.01)
+    expect(fish.phase - before[3]!).toBeGreaterThan(5)
+  })
+
+  it('メモリが増え続けた魚はふくらむ', () => {
+    const at = (s: number) => [process(1, 'a', { memory: (100 + s * 5) * MB })]
+    const model = openTank(at(0))
+    for (let s = 1; s < 300; s++) {
+      model.receive(at(s), false)
+      for (let i = 0; i < 10; i++) model.step(0.1)
+    }
+    expect(model.worries[0]!.kind).toBe('memory')
+    expect(model.fish.get('#1')!.puff).toBeGreaterThan(0.8)
+  })
+
+  it('動きを減らす設定でも、すぐに姿を変える', () => {
+    const model = openTank([process(1, 'a', { hung: true }), process(2, 's', { kind: 'shrimp', hung: true })])
+    model.arrange()
+    for (const d of dwellers(model)) expect([d.alarm, d.chill]).toEqual([1, 1])
+  })
+
+  it('裏方には、開き直すことを勧めない', () => {
+    const list = [process(1, 'a', { kind: 'shrimp', hung: true, ...BUSY }), process(2, 'b', { kind: 'shrimp', ...BUSY })]
+    const model = openTank(list)
+    receive(model, list, LONG_BUSY)
+    expect(worries(model)).toEqual(['hung a', 'cpu b'])
+    for (const worry of model.worries) expect(adviceFor(worry)).not.toMatch(/開き直/)
+  })
+
+  it('後から種類が変わっても、選んでいた1匹を追いかける', () => {
+    const model = openTank([process(1, 'a', { kind: 'shrimp' })])
+    const chosen = model.shrimps.values().next().value!
+    model.receive([process(1, 'a')], false)
+    model.receive([process(1, 'a')], false)
+    expect(model.find(chosen)?.members[0]!.id).toBe(1)
+  })
+})
+
+describe('名札の場所', () => {
+  const room = { left: 0, right: 1000, top: 90, bottom: 700 }
+  const size = { width: 200, height: 50 }
+  const place = (x: number, y: number, others: Box[] = [], below = false) => placeTag({ x, y }, 30, size, room, others, below)
+  const overlaps = (a: Box, b: Box): boolean =>
+    Math.abs(a.x - b.x) < (a.width + b.width) / 2 && a.y < b.y + b.height && b.y < a.y + a.height
+
+  it('上に置き、入らなければ下に置く。左右にはみ出さない', () => {
+    expect(place(500, 400).y).toBeLessThan(400)
+    expect(place(500, 150).y).toBeGreaterThan(150)
+    expect(place(5, 400).x - 100).toBeGreaterThanOrEqual(0)
+    expect(place(995, 400).x + 100).toBeLessThanOrEqual(1000)
+  })
+
+  it('近くに集まっても、重ならない', () => {
+    for (const y of [120, 300, 650]) {
+      const boxes: Box[] = []
+      for (let i = 0; i < 4; i++) boxes.push(place(500 + i * 20, y + i * 5, boxes))
+      for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) expect(overlaps(a, b)).toBe(false)
+    }
+  })
+
+  it('下に置いていたものは、上が空いても下のまま', () => {
+    expect(place(500, 400, [], true).y).toBeGreaterThan(400)
   })
 })
 

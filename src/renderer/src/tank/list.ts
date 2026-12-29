@@ -4,6 +4,7 @@ import { rgba, type Rgb } from '../color'
 import { create, element } from '../dom'
 import type { App } from './creature'
 import type { TankNames } from './names'
+import type { Worry } from './worry'
 
 export type Order = 'cpu' | 'memory'
 
@@ -43,6 +44,13 @@ interface Part {
   keys: string[]
 }
 
+/** 要注意のものの行。 */
+interface Care {
+  button: HTMLButtonElement
+  name: HTMLElement
+  reason: HTMLElement
+}
+
 interface Row {
   button: HTMLButtonElement
   name: HTMLElement
@@ -69,6 +77,8 @@ interface Hooks {
   /** 行にマウスを乗せたか、キーで焦点を置いた。離れたらnull。 */
   onHover(key: string | null): void
   onPick(key: string): void
+  /** 要注意の行を押した。 */
+  onCare(key: string): void
 }
 
 /** 水槽の右の、アプリの一覧。 */
@@ -84,6 +94,13 @@ export class AppList {
     { rows: element('tank-back-apps'), count: element('tank-back-count'), isBack: true, keys: [] }
   ]
   private readonly rows = new Map<string, Row>()
+  private readonly care = element('tank-worry')
+  private readonly careRows = element('tank-worry-rows')
+  private readonly careCount = element('tank-worry-count')
+  /** 要注意のものの、アプリごとの行と、今の並び。 */
+  private readonly cares = new Map<string, Care>()
+  private careKeys: string[] = []
+  private worries: readonly Worry[] = []
   private order: Order = 'memory'
   private apps: ReadonlyMap<string, App> = new Map()
   private cores = 1
@@ -120,14 +137,20 @@ export class AppList {
   /** 別の水槽を開いたとき。 */
   reset(): void {
     this.apps = new Map()
+    this.worries = []
+    this.careKeys = []
+    this.cares.clear()
+    this.careRows.replaceChildren()
+    this.care.hidden = this.careCount.hidden = true
     this.rows.clear()
     for (const part of this.parts) this.clear(part)
     this.back.open = false
     this.reading = false
   }
 
-  show(apps: ReadonlyMap<string, App>, cores: number): void {
+  show(apps: ReadonlyMap<string, App>, cores: number, worries: readonly Worry[]): void {
     this.apps = apps
+    this.worries = worries
     this.cores = cores
     this.render()
   }
@@ -152,6 +175,7 @@ export class AppList {
   private render(): void {
     this.showOrder()
     if (this.panel.hidden) return
+    this.renderCare()
     for (const part of this.parts) {
       const own = [...this.apps.values()].filter((app) => (app.kind === 'shrimp') === part.isBack)
       put(part.count, `${own.length}種類`)
@@ -172,6 +196,49 @@ export class AppList {
       for (const app of sorted) this.write(app)
     }
     for (const key of this.rows.keys()) if (!this.apps.has(key)) this.rows.delete(key)
+  }
+
+  /** いちばん上に、要注意のものを並べる。 */
+  private renderCare(): void {
+    const { worries, cares } = this
+    put(this.careCount, `気になるもの ${worries.length}`)
+    this.careCount.hidden = !worries.length
+    const keys = worries.map(({ app }) => app.key)
+    // 読んでいる間に増減すると、下の行がずれて、別のアプリを押してしまう
+    const hold = this.reading || this.panel.querySelector('.tank-rows :focus-visible, #tank-worry :focus-visible') !== null
+    if (keys.join('\n') !== this.careKeys.join('\n') && !hold) {
+      this.careKeys = keys
+      this.careRows.replaceChildren(...worries.map(({ app }) => this.careOf(app).button))
+      this.care.hidden = !worries.length
+    }
+    for (const { app, reason } of worries) {
+      const care = this.careOf(app)
+      put(care.name, this.names.app(app))
+      put(care.reason, reason)
+    }
+    // 行を残している間に収まったら、そう書いておく
+    for (const key of this.careKeys) if (!keys.includes(key)) put(cares.get(key)!.reason, '収まりました')
+    for (const key of cares.keys()) if (!keys.includes(key) && !this.careKeys.includes(key)) cares.delete(key)
+  }
+
+  private careOf({ key, kind, look }: App): Care {
+    const found = this.cares.get(key)
+    if (found) return found
+    const icon = shapeIcon(kind)
+    icon.style.color = rgba(kind === 'shrimp' ? SHELL : look.color, 1)
+    const care = { name: create('b', ''), reason: create('i', '') }
+    const button = create('button', '', icon, care.name, care.reason)
+    button.addEventListener('click', () => this.hooks.onCare(key))
+    this.watch(button, key)
+    this.cares.set(key, { button, ...care })
+    return { button, ...care }
+  }
+
+  private watch(button: HTMLButtonElement, key: string): void {
+    button.addEventListener('pointerenter', () => this.hooks.onHover(key))
+    // マウスで欄を閉じて、焦点が戻っただけのときは、目立たせない
+    button.addEventListener('focus', () => button.matches(':focus-visible') && this.hooks.onHover(key))
+    for (const type of ['pointerleave', 'blur']) button.addEventListener(type, () => this.hooks.onHover(null))
   }
 
   private showOrder(): void {
@@ -203,10 +270,7 @@ export class AppList {
     const button = create('button', '', icon, create('span', 'who', row.name, row.count), row.cpu, row.memory)
     const { key } = app
     button.addEventListener('click', () => this.hooks.onPick(key))
-    button.addEventListener('pointerenter', () => this.hooks.onHover(key))
-    // マウスで欄を閉じて、焦点が戻っただけのときは、目立たせない
-    button.addEventListener('focus', () => button.matches(':focus-visible') && this.hooks.onHover(key))
-    for (const type of ['pointerleave', 'blur']) button.addEventListener(type, () => this.hooks.onHover(null))
+    this.watch(button, key)
     this.rows.set(key, { button, ...row })
     return { button, ...row }
   }

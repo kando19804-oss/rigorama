@@ -100,8 +100,8 @@ describe('同じプロセスかどうか', () => {
     const { pathOf, tracker } = track()
     const [first] = tracker.update(reading(['editor:10', 100]))
     const [second] = tracker.update(reading(['editor:10', 200, 250]))
-    expect(first).toEqual({ id: 1, name: 'editor', kind: 'fish', memory: 100, cpu: null })
-    expect(second).toEqual({ id: 1, name: 'editor', kind: 'fish', memory: 200, cpu: 250 })
+    expect(first).toEqual({ id: 1, name: 'editor', kind: 'fish', memory: 100, cpu: null, hung: false })
+    expect(second).toEqual({ id: 1, name: 'editor', kind: 'fish', memory: 200, cpu: 250, hung: false })
     expect(pathOf).toHaveBeenCalledTimes(1)
   })
 
@@ -129,6 +129,23 @@ describe('同じプロセスかどうか', () => {
     const next = tracker.update(reading(['editor:99', 1], ['secret:98', 1], ['editor:10', 1]))
     expect(next.map((p) => p.kind)).toEqual(['fish', 'shrimp', 'fish'])
     expect(next[0]!.id).toBe(first[0]!.id)
+  })
+
+  it('同じ名前のものの種類が食い違っても、見つけた順番によらずに決める', () => {
+    const paths: Record<number, string> = { 1: `${process.env.SystemRoot ?? 'C:\\Windows'}\\tool.exe`, 2: 'C:\\Apps\\tool.exe' }
+    const kindsOf = (...pids: number[]) => {
+      const list = pids.map((pid): [string, number] => [`tool:${pid}`, 1])
+      return new ProcessTracker((pid) => paths[pid] ?? null).update(reading(...list)).map((p) => p.kind)
+    }
+    expect(kindsOf(9, 1, 2)[0]).toBe('fish')
+    expect(kindsOf(9, 2, 1)[0]).toBe('fish')
+  })
+
+  it('固まっているものに印を付ける', () => {
+    const { tracker } = track()
+    const rows = reading(['editor:10', 1], ['secret:98', 1])
+    expect(tracker.update(rows, new Set([98, 5])).map((p) => p.hung)).toEqual([false, true])
+    expect(tracker.update(rows).map((p) => p.hung)).toEqual([false, false])
   })
 
   it('0個でも500個でも、おかしな名前でも崩れない', () => {
@@ -195,6 +212,7 @@ describe('水槽を開いている間の読み取り', () => {
     const sources: ProcessSources = {
       counters: () => ({ read, close }),
       programs: () => programs(own),
+      hung: () => () => new Set(),
       localDrives: () => ['C:']
     }
     const received: ProcessUpdate[] = []
@@ -254,6 +272,21 @@ describe('水槽を開いている間の読み取り', () => {
       }
     })
     expect(broken.start().processes).toBeNull()
+  })
+
+  it('固まっているものを調べられなくても、ほかの値は出す', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { sources, received } = setUp()
+    const find = vi.fn(() => {
+      throw new Error('試験')
+    })
+    const monitor = new ProcessMonitor((u) => received.push(u), { ...sources, hung: () => find })
+    expect(monitor.start().processes!.map((p) => p.hung)).toEqual([false, false])
+    warn.mockClear()
+    vi.advanceTimersByTime(3000)
+    expect(received).toHaveLength(3)
+    expect(warn).not.toHaveBeenCalled() // 毎秒くり返し失敗しない
+    expect(find).toHaveBeenCalledTimes(1)
   })
 
   it('選んだものの説明文と会社名を返す', async () => {

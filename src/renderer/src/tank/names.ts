@@ -19,7 +19,8 @@ export class TankNames extends NameMask {
     super([...WINDOWS_NAMES, APP_NAME, `${APP_NAME}.Sensors`])
   }
 
-  app({ key, name }: App): string {
-    return this.show('アプリ', key, name)
+  /** 後から種類が変わっても、番号は変えない。 */
+  app({ name }: App): string {
+    return this.show('アプリ', name.toLowerCase(), name)
   }
 }

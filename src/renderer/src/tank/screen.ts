@@ -12,6 +12,7 @@ import { QuietTimer } from './quiet'
 import { SAMPLE_CORES, sampleDetail, SampleProcesses, TANK_SCENES } from './sample'
 import { TankSpace } from './space'
 import { TankView, type ClearRange } from './view'
+import { adviceFor } from './worry'
 
 export const TANK_TITLE = 'プロセスの水槽'
 
@@ -80,12 +81,8 @@ export class TankScreen {
     this.checkRatio = watchSize(this.canvas, (width, height, ratio) => this.view.resize(width, height, ratio))
     this.list = new AppList(this.narrow, this.names, {
       onHover: (key) => (this.view.hovered = (key && this.model?.apps.get(key)) || null),
-      onPick: (key) => {
-        const chief = this.model && this.view.chiefOf(this.model, key, this.clearRange())
-        if (!chief) return
-        this.choose(chief)
-        this.closer.focus()
-      }
+      onPick: (key) => this.pick(key, null),
+      onCare: (key) => this.pick(key, this.model?.worried.find((dweller) => dweller.app.key === key) ?? null)
     })
     api.onProcessUpdate((update) => {
       if (update.run === this.run) this.receive(update)
@@ -222,9 +219,17 @@ export class TankScreen {
       const next = model.find(chosen)
       if (next !== chosen) this.choose(next)
     }
-    if (!this.timer.quiet) this.list.show(model.apps, this.cores)
+    if (!this.timer.quiet) this.showList()
     this.showDetail()
-    // 選んでいた魚や一覧の行が消えたら、キーだけでも続けられるように、焦点を水槽に戻す
+    this.keepFocus(focused)
+  }
+
+  private showList(): void {
+    if (this.model) this.list.show(this.model.apps, this.cores, this.model.worries)
+  }
+
+  /** 選んでいた魚や一覧の行が消えたら、キーだけでも続けられるように、焦点を水槽に戻す。 */
+  private keepFocus(focused: Element | null): void {
     if (focused && (!focused.isConnected || focused.closest('[hidden]'))) this.canvas.focus()
   }
 
@@ -243,6 +248,14 @@ export class TankScreen {
     return [this.menuRoom, width - (this.narrow.matches ? 0 : PANEL_ROOM)]
   }
 
+  /** 一覧から選ぶ。whoがなければ、そのアプリの、いちばん働いている1匹にする。 */
+  private pick(key: string, who: Dweller | null): void {
+    const dweller = who ?? (this.model && this.view.chiefOf(this.model, key, this.clearRange()))
+    if (!dweller) return
+    this.choose(dweller)
+    this.closer.focus()
+  }
+
   private choose(dweller: Dweller | null): void {
     this.view.chosen = dweller
     this.panel.hidden = dweller === null
@@ -251,7 +264,7 @@ export class TankScreen {
     if (dweller) {
       this.view.hovered = null
       void this.describe(dweller)
-    } else if (this.model) this.list.show(this.model.apps, this.cores)
+    } else this.showList()
     this.showDetail()
   }
 
@@ -289,7 +302,9 @@ export class TankScreen {
   private wake(): void {
     if (!this.timer.wake()) return
     document.body.classList.remove('quiet')
-    if (this.model) this.list.show(this.model.apps, this.cores) // 消えていた間は、書き換えていない
+    const focused = document.activeElement
+    this.showList() // 消えていた間は、書き換えていない
+    if (this.isOpen) this.keepFocus(focused)
   }
 
   private showText(): void {
@@ -316,10 +331,13 @@ export class TankScreen {
       create('div', '', create('dt', '', label), create('dd', text === UNAVAILABLE ? 'missing' : '', text))
     const together = members.length > 1
     const others = app.count > members.length
+    // CPUはアプリごとの合計で決めるので、同じアプリのどの魚にも出す
+    const worry = chosen.worry ?? this.model?.worries.find((w) => w.kind === 'cpu' && w.app === app)
     refresh(element('tank-facts'), [
       create('h2', '', this.names.app(app)),
       ...line(detail.description, 'description'),
       ...line(detail.company),
+      ...(worry ? [create('p', 'worry', create('b', '', worry.reason), adviceFor(worry))] : []),
       create(
         'dl',
         '',

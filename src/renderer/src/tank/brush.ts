@@ -1,5 +1,5 @@
 import { mix, rgba, type Rgb } from '../color'
-import type { GlowSprites } from '../scene/glow'
+import type { GlowSheet } from '../scene/glow'
 import type { App, Dweller, Fish, Shrimp } from './creature'
 import { DEPTH, type TankSpace } from './space'
 
@@ -16,6 +16,11 @@ export const WATER: Rgb = [20, 62, 72]
 const INSIDE: Rgb = mix(WATER, [4, 14, 18], 0.55)
 const WHITE: Rgb = [255, 255, 255]
 const SHELL: Rgb = [92, 150, 160]
+/** 要注意の名札と輪の色と、その光の色。ほかの生き物には使わない。 */
+export const ALARM: Rgb = [255, 106, 85]
+const GLARE: Rgb = [255, 72, 24]
+/** 固まったものの、色が抜けた体。 */
+const ASH: Rgb = [158, 176, 182]
 /** 真正面から見ているが、横へのくねりが見えるように、体だけ少し上からのぞいた形にする。 */
 const TILT = 0.34
 /** 背骨の点の数。大きく描くほど、細かくする。 */
@@ -26,7 +31,7 @@ const COARSE = 8
 const FLATNESS = 0.78
 const CIRCLE = Math.PI * 2
 
-/** 明るさを変えずに色を使い回せるように、にじむ光の色は粗くそろえる。 */
+/** 明るさを変えずに色を使い回せるように、にじむ光の色は粗くそろえる。アプリがどれだけ多くても、およそ1200色に収まる。 */
 const coarse = (color: Rgb): Rgb => color.map((v) => (Math.trunc(v) >> 4) << 4) as unknown as Rgb
 
 /** 重ねて塗った2色を、1回で塗れる色にする。amountは、手前の色の濃さ。 */
@@ -34,6 +39,8 @@ function glaze(color: Rgb, amount: number, under: number): string {
   const alpha = 1 - (1 - under) * (1 - amount)
   return rgba(mix(INSIDE, color, amount / alpha), alpha)
 }
+
+const blend = (from: number, to: number, share: number): number => from + (to - from) * share
 
 type Points = Float64Array
 const points = (): Points => new Float64Array(FINEST)
@@ -44,6 +51,8 @@ export class Brush {
   /** 描く先。ふだんは画面で、絵をためておくときは裏の紙になる。 */
   g: CanvasRenderingContext2D
   time = 0
+  /** 動きを減らす設定か。 */
+  still = false
   focus: Focus = { chosen: null, app: null }
   // 背骨の点、向き、体の高さと、背と腹の線。毎回作らず、使い回す
   private readonly px = points()
@@ -57,13 +66,15 @@ export class Brush {
   private readonly backY = points()
   private readonly bellyX = points()
   private readonly bellyY = points()
+  /** 体の高さに対する、横幅。ふくらむと丸くなる。 */
+  private flatness = FLATNESS
   /** 輪郭の外側だけを取り出すための紙。 */
   private readonly outline = document.createElement('canvas').getContext('2d')!
 
   constructor(
     private readonly screen: CanvasRenderingContext2D,
     private readonly space: TankSpace,
-    private readonly glows: GlowSprites
+    private readonly glows: GlowSheet
   ) {
     this.g = screen
   }
@@ -80,7 +91,7 @@ export class Brush {
     const before = g.globalAlpha
     g.globalAlpha = before * Math.min(1, alpha)
     g.globalCompositeOperation = 'lighter'
-    g.drawImage(this.glows.get(coarse(color)), x - radius, y - radius, radius * 2, radius * 2)
+    this.glows.stamp(g, coarse(color), x, y, radius)
     g.globalCompositeOperation = 'source-over'
     g.globalAlpha = before
   }
@@ -92,40 +103,57 @@ export class Brush {
     return app && app !== dweller.app ? 0.2 : 1
   }
 
+  /** 要注意のものを、オレンジの光で包み、輪をゆっくり広げる。 */
+  private halo({ alarm, own }: Dweller, x: number, y: number, size: number): void {
+    if (alarm < 0.02) return
+    const { g, time, still } = this
+    const radius = Math.max(26, size)
+    this.shine(x, y, GLARE, radius * 1.3, alarm * (still ? 0.62 : 0.55 + 0.13 * Math.sin(time * 1.9)))
+    const spread = still ? 0.45 : (time * 0.3 + own) % 1
+    g.strokeStyle = rgba(ALARM, alarm * (1 - spread) * 0.85)
+    g.lineWidth = 1.6
+    g.beginPath()
+    g.arc(x, y, radius * (0.55 + spread * 0.75), 0, CIRCLE)
+    g.stroke()
+  }
+
   fish(f: Fish): void {
     const { g, space } = this
     const { look, kind } = f.app
     const big = kind === 'big'
     const small = kind === 'small'
-    const length = f.length * space.fit * space.scaleAt(f.z) * space.unit
+    const length = fishSize(f, space)
     const x = space.screenX(f.x, f.z)
+    const y = space.screenY(f.y, f.z)
     if (f.waiting > 0 || x < -length || x > space.width + length || length < 3) return
 
     const chosen = f === this.focus.chosen
-    const far = (f.z / DEPTH) * (chosen ? 0.15 : 1) // 選んだ魚は、奥にいてもはっきり見せる
+    const far = (f.z / DEPTH) * (chosen ? 0.15 : 1 - 0.75 * f.alarm) // 選んだ魚と要注意の魚は、奥にいてもはっきり見せる
     const alpha = f.fade * this.dimming(f) * (1 - far * 0.45)
     if (alpha < 0.02) return
     const fog = far * 0.52
-    const color = mix(look.color, WATER, fog)
+    const color = mix(mix(look.color, ASH, f.chill * 0.92), WATER, fog)
     const pale = mix(color, WHITE, 0.45 * (1 - fog * 0.7))
 
     const count = small || length < 34 ? COARSE : length > 150 ? FINEST : PLAIN
     const end = count - 1
     const at = (share: number): number => Math.round(end * share)
-    const sway = this.bend(f, x, space.screenY(f.y, f.z), length, count)
+    this.flatness = blend(FLATNESS, 1, f.puff)
+    const sway = this.bend(f, x, y, length, count)
     const folded = !small && length > 40 && this.isFolded(count)
     const heart = at(0.36)
     const { px, py, backX, backY, bellyX, bellyY, radius, angle } = this
 
     g.globalAlpha = alpha
-    g.lineJoin = 'round'
+    g.lineCap = g.lineJoin = 'round'
+    this.halo(f, x, y, length)
     this.shine(px[heart]!, py[heart]!, color, length * (small ? 0.75 : 0.62), (small ? 0.3 : 0.2) + f.activity * 0.3 + (chosen ? 0.35 : 0))
 
     // ひれは、まとめて1回で塗る
     g.beginPath()
     this.tailFin(f, length, end, sway)
     if (!small && length > 16) {
-      const height = length * (big ? 0.1 : [0.075, 0.12, 0.09][look.dorsal]!)
+      const height = length * (big ? 0.1 : [0.075, 0.12, 0.09][look.dorsal]!) * (1 - f.puff * 0.6)
       this.fin(backX, backY, at(0.24), at([0.5, 0.62, 0.78][look.dorsal]!), height, big ? 0.75 : 0.35)
       this.fin(bellyX, bellyY, at(0.58), at(0.8), -height * 0.62, big ? 0.8 : 0.45)
     }
@@ -136,6 +164,7 @@ export class Brush {
     g.stroke()
 
     this.body(length, count, color, pale, 0.2 + f.activity * 0.14 + (chosen ? 0.16 : 0), folded)
+    if (f.puff > 0.15) this.spines(length, end, f.puff, pale)
     if (!small && length > 34) {
       const glow = radius[heart]! * (big ? 2 : 1.15)
       const strength = big ? 0.3 + f.activity * 0.1 : 0.38 + f.activity * 0.25
@@ -158,7 +187,7 @@ export class Brush {
     g.beginPath()
     if (!small && length > 26) {
       const j = at(0.27)
-      this.sideFin(px[j]!, py[j]! + radius[j]! * 0.42, Math.cos(angle[j]!), length * (big ? 0.2 : 0.11), f.phase * (big ? 0.5 : 0.6))
+      this.sideFin(px[j]!, py[j]! + radius[j]! * 0.42, Math.cos(angle[j]!), length * (big ? 0.2 : 0.11) * (1 - f.puff * 0.3), f.phase * (big ? 0.5 : 0.6))
       g.fillStyle = rgba(color, 0.34)
       g.fill()
       if (!folded) this.across(at(0.21), 0.72, px[at(0.28)]!, py[at(0.28)]!)
@@ -177,7 +206,7 @@ export class Brush {
         this.shine(px[i]!, py[i]! + radius[i]! * 0.12, lamp, length * 0.026, 0.67 + 0.33 * Math.sin(this.time * 2.2 - (i / end) * 10))
       }
     }
-    if (length > 13) this.eyes(length, end, small ? 0.026 : big ? 0.011 : 0.02)
+    if (length > 13) this.eyes(length, end, (small ? 0.026 : big ? 0.011 : 0.02) * (1 + f.puff * 0.6))
     g.globalAlpha = 1
   }
 
@@ -190,6 +219,7 @@ export class Brush {
     const beat = f.beat * (big ? 0.75 : 1)
     const wave = big ? 3.6 : 4.6
     const step = 1 / (count - 1)
+    const plump = f.puff * f.puff * (3 - 2 * f.puff)
     // 体の真ん中が、魚の位置に来るように、頭を少し前に出す
     let dx = 0.44 * Math.cos(f.yaw) * level
     let dy = 0.44 * climb
@@ -205,13 +235,14 @@ export class Brush {
       }
       px[i] = x + dx * length
       py[i] = y - (dy + dz * TILT) * length
-      tall[i] = f.app.look.girth * (2.45 * share ** 0.52 * (1 - share) ** 1.12 + 0.075)
+      const slim = f.app.look.girth * (2.45 * share ** 0.52 * (1 - share) ** 1.12 + 0.075)
+      tall[i] = blend(slim, 0.46 * Math.sqrt(Math.max(0, 1 - (2 * share - 1) ** 2)) + 0.02, plump)
     }
     for (let i = 0; i < count; i++) {
       const [a, b] = [Math.max(0, i - 1), Math.min(count - 1, i + 1)]
       const [tx, ty] = [px[b]! - px[a]!, py[b]! - py[a]!]
       const size = Math.hypot(tx, ty) || 1
-      const wide = tall[i]! * FLATNESS * Math.abs(Math.sin(angle[i]!)) // 正面を向くほど、横幅が見える
+      const wide = tall[i]! * this.flatness * Math.abs(Math.sin(angle[i]!)) // 正面を向くほど、横幅が見える
       const r = (Math.hypot(wide * ty, tall[i]! * tx) / size) * length
       const flip = tx < 0 ? -1 : 1
       radius[i] = r
@@ -341,7 +372,7 @@ export class Brush {
     }
     for (let i = 0; i < count; i++) {
       const high = Math.max(0.5, tall[i]! * length)
-      const wide = Math.max(0.5, high * FLATNESS * Math.abs(Math.sin(angle[i]!)))
+      const wide = Math.max(0.5, high * this.flatness * Math.abs(Math.sin(angle[i]!)))
       shape.moveTo(px[i]! + wide, py[i]!)
       shape.ellipse(px[i]!, py[i]!, wide, high, 0, 0, CIRCLE)
       if (!i) continue
@@ -391,6 +422,23 @@ export class Brush {
     g.drawImage(canvas, 0, 0, w * ratio, h * ratio, left, top, w, h)
   }
 
+  /** ふくらんだ体の、とげ。 */
+  private spines(length: number, end: number, puff: number, color: Rgb): void {
+    const { g, nx, ny, angle, backX, backY, bellyX, bellyY } = this
+    const long = length * 0.09 * puff
+    g.beginPath()
+    for (let i = 1; i < end; i++) {
+      const lean = (i / end - 0.5) * Math.cos(angle[i]!) * 1.1
+      g.moveTo(backX[i]!, backY[i]!)
+      g.lineTo(backX[i]! + (nx[i]! - lean) * long, backY[i]! + ny[i]! * long)
+      g.moveTo(bellyX[i]!, bellyY[i]!)
+      g.lineTo(bellyX[i]! - (nx[i]! + lean) * long, bellyY[i]! - ny[i]! * long)
+    }
+    g.strokeStyle = rgba(color, 0.75 * puff)
+    g.lineWidth = 1.1
+    g.stroke()
+  }
+
   private eyes(length: number, end: number, size: number): void {
     const { g, px, py, angle, tall, radius } = this
     const place = 0.115 * end
@@ -398,7 +446,7 @@ export class Brush {
     const between = (values: Points): number => values[i]! + (values[i + 1]! - values[i]!) * (place - i)
     const [ahead, deep] = [Math.cos(angle[i]!), Math.sin(angle[i]!)]
     const r = Math.max(1, length * size)
-    const wide = between(tall) * FLATNESS * length
+    const wide = between(tall) * this.flatness * length
     for (const side of [1, -1]) {
       const facing = side * ahead
       if (facing > 0.4) continue // 体の向こう側
@@ -422,7 +470,7 @@ export class Brush {
     const far = s.z / DEPTH
     const lit = Math.min(1, s.activity * 1.5 + s.rise) // ふだんは暗く、働くと色が付く
     const chosen = s === this.focus.chosen
-    const alpha = s.fade * this.dimming(s) * (chosen ? 1 : (0.62 + 0.38 * lit) * (1 - far * 0.4))
+    const alpha = s.fade * this.dimming(s) * (chosen ? 1 : (0.62 + 0.38 * Math.max(lit, s.alarm)) * (1 - far * 0.4))
     if (alpha < 0.02) return
     const color = mix(mix(SHELL, s.app.look.color, lit), WATER, chosen ? 0 : far * 0.45)
     const pale = mix(color, WHITE, 0.35 + lit * 0.2)
@@ -442,6 +490,7 @@ export class Brush {
 
     g.globalAlpha = alpha
     g.lineCap = g.lineJoin = 'round'
+    this.halo(s, x, y, size * 1.2)
     if (lit > 0.05 || chosen) this.shine(x, y, color, size * 1.3, Math.max(lit * 0.4, chosen ? 0.5 : 0))
     // ひげと脚
     const sway = Math.sin(this.time * 0.8 + s.own * 30)
@@ -506,6 +555,10 @@ const SEGMENTS = [
   [-0.28, 0.2, -0.25, 0.02],
   [-0.39, 0.11, -0.33, -0.01]
 ] as const
+
+/** 魚の、画面の上の長さ。ふくらむと、少し縮む。 */
+export const fishSize = (f: Fish, space: TankSpace): number =>
+  f.length * space.fit * (1 - f.puff * 0.2) * space.scaleAt(f.z) * space.unit
 
 /** エビの、画面の上の位置と大きさ。泳ぎ出すと、見えやすいように大きくする。 */
 export function shrimpPlace(s: Shrimp, space: TankSpace): { x: number; y: number; size: number } {

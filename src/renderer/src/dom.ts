@@ -16,12 +16,18 @@ export function create<K extends keyof HTMLElementTagNameMap>(
   return node
 }
 
+/** 要素だけを並べたものか。文字が直に入っていれば違う。 */
+const isList = (node: Element): boolean => node.childElementCount > 0 && node.childElementCount === node.childNodes.length
+
 /** 中身を入れ替える。変わらない要素は残すので、文字を選んでいる途中でも外れない。 */
-export function refresh(parent: HTMLElement, nodes: readonly HTMLElement[]): void {
+export function refresh(parent: Element, nodes: readonly Element[]): void {
   nodes.forEach((node, i) => {
     const old = parent.children[i]
-    if (!old) parent.append(node)
-    else if (!old.isEqualNode(node)) old.replaceWith(node)
+    if (!old) return parent.append(node)
+    if (old.isEqualNode(node)) return
+    const isAlike = old.tagName === node.tagName && old.className === node.className
+    if (isAlike && isList(old) && isList(node)) refresh(old, [...node.children])
+    else old.replaceWith(node)
   })
   while (parent.children.length > nodes.length) parent.lastElementChild!.remove()
 }
