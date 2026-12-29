@@ -18,16 +18,12 @@ const SHAPES: Record<Creature, string> = {
   shrimp: 'M3 8q7-6 12 1q2 4-1 7M3 8q3 4 9 3M3 8L1 3M6 11v4M9 11.4v4'
 }
 
-/** 並べた順。beforeがあれば、その順のまま、新しいものを後ろに足す。 */
-export function sortApps(apps: readonly App[], order: Order, before: readonly string[] | null): App[] {
-  const sorted = [...apps].sort(
+/** 多い順に並べる。CPUが同じなら、メモリの多い順にする。 */
+export const sortApps = (apps: readonly App[], order: Order): App[] =>
+  [...apps].sort(
     (a, b) =>
       (order === 'cpu' ? (b.cpu ?? 0) - (a.cpu ?? 0) : 0) || b.memory - a.memory || (a.key < b.key ? -1 : 1)
   )
-  if (!before) return sorted
-  const places = new Map(before.map((key, i) => [key, i]))
-  return sorted.sort((a, b) => (places.get(a.key) ?? Infinity) - (places.get(b.key) ?? Infinity) || 0)
-}
 
 /** PC全体に対する割合。 */
 export function cpuShare(cpu: number, cores: number): string {
@@ -107,6 +103,8 @@ export class AppList {
   private cores = 1
   /** 一覧の上にマウスがあるか。 */
   reading = false
+  /** 行を押している途中か。このときに行を動かすと、押したことにならない。 */
+  private pressed = false
 
   constructor(
     narrow: MediaQueryList,
@@ -118,11 +116,12 @@ export class AppList {
     fold()
     this.panel.addEventListener('pointerenter', () => (this.reading = true))
     this.panel.addEventListener('pointerleave', () => (this.reading = false))
+    this.panel.addEventListener('pointerdown', () => (this.pressed = true))
+    for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, () => (this.pressed = false))
     for (const details of [this.panel, this.back]) details.addEventListener('toggle', () => this.render())
     for (const order of ['cpu', 'memory'] as const) {
       this.orderButtons[order].addEventListener('click', () => {
         this.order = order
-        for (const part of this.parts) part.keys = [] // 読んでいる間でも並べ直す
         this.render()
       })
     }
@@ -186,19 +185,24 @@ export class AppList {
         this.clear(part) // 開いたときに、古い並びや、隠す前の名前を見せない
         continue
       }
-      // 読んでいる間や、キーで選んでいる間は、並びを動かさない
-      const hold = part.keys.length > 0 && (this.reading || part.rows.querySelector(':focus-visible') !== null)
-      const sorted = sortApps(own, this.order, hold ? part.keys : null)
-      const keys = sorted.map((app) => app.key)
-      if (keys.length !== part.keys.length || keys.some((key, i) => key !== part.keys[i])) {
-        const focused = document.activeElement
-        part.rows.replaceChildren(...sorted.map((app) => this.rowOf(app).button))
-        if (focused instanceof HTMLElement && part.rows.contains(focused)) focused.focus({ preventScroll: true })
-        part.keys = keys
-      }
-      for (const app of sorted) this.write(app)
+      if (!this.pressed || !part.keys.length) this.arrange(part, sortApps(own, this.order))
+      for (const app of own) this.write(app)
     }
     for (const key of this.rows.keys()) if (!this.apps.has(key)) this.rows.delete(key)
+  }
+
+  /** 読んでいる間も、いつも選んだ順にする。動いた行だけを入れ替え、焦点は同じアプリに残す。 */
+  private arrange(part: Part, sorted: readonly App[]): void {
+    const keys = sorted.map((app) => app.key)
+    if (keys.length === part.keys.length && keys.every((key, i) => key === part.keys[i])) return
+    const focused = document.activeElement
+    sorted.forEach((app, i) => {
+      const { button } = this.rowOf(app)
+      if (part.rows.children[i] !== button) part.rows.insertBefore(button, part.rows.children[i] ?? null)
+    })
+    while (part.rows.children.length > sorted.length) part.rows.lastElementChild!.remove()
+    if (focused instanceof HTMLElement && part.rows.contains(focused)) focused.focus({ preventScroll: true })
+    part.keys = keys
   }
 
   /** いちばん上に、要注意のものを並べる。 */

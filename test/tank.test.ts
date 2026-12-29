@@ -375,10 +375,17 @@ describe('メモリの見張り', () => {
     expect(watch(400, (s) => 200 + s * 3 - (s % 10) * 8).from).not.toBeNull()
   })
 
-  it('増えるのが止まれば、2分以内にやめる', () => {
-    const { times } = watch(900, (s) => 200 + Math.min(s, 300) * 2)
-    expect(times).toBeGreaterThan(0)
-    expect(times).toBeLessThan(300 - 180 + 120)
+  it.each([300, 315, 330, 345, 359])('増えるのが止まれば、1分ほどでやめる(%s秒で止まる)', (stop) => {
+    const log = new MemoryWatch()
+    const told = Array.from({ length: 700 }, (_, s) =>
+      log.update([process(1, 'a', { memory: (200 + Math.min(s, stop) * 5) * MB })]).has(1)
+    )
+    expect(told[stop]).toBe(true)
+    expect(told.lastIndexOf(true) - stop).toBeLessThanOrEqual(61)
+  })
+
+  it('大きく使った後に減ってから、また増え続けても知らせる', () => {
+    expect(watch(700, (s) => (s < 100 ? 3000 : 200 + (s - 100) * 3)).from).not.toBeNull()
   })
 
   it('一気に減ったら、すぐにやめる', () => {
@@ -665,13 +672,8 @@ describe('右の一覧', () => {
   const names = (sorted: { name: string }[]) => sorted.map((a) => a.name).join('')
 
   it('メモリの順と、CPUの順に並べる', () => {
-    expect(names(sortApps(apps, 'memory', null))).toBe('bca')
-    expect(names(sortApps(apps, 'cpu', null))).toBe('cab')
-  })
-
-  it('読んでいる間は前の並びのままにし、新しいものは後ろに足す', () => {
-    const before = ['fish a', 'fish gone', 'fish b']
-    expect(names(sortApps(apps, 'cpu', before))).toBe('abc')
+    expect(names(sortApps(apps, 'memory'))).toBe('bca')
+    expect(names(sortApps(apps, 'cpu'))).toBe('cab')
   })
 
   it('CPUは、PC全体に対する割合で書く', () => {
