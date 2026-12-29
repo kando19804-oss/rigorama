@@ -79,6 +79,8 @@ export class CityScreen {
   /** 走査を始められなかった理由。 */
   private failure: string | null = null
   private readonly rings = new RingWatch()
+  /** 動きを減らす設定か。輪が出ないので、音も鳴らさない。 */
+  private still = false
   /** 街の上でマウスを動かすか、触るかしてからの時間(秒)。 */
   private idle = Infinity
   private right = 0
@@ -100,7 +102,7 @@ export class CityScreen {
       this.select(id === this.view.selectedId ? null : id)
     })
     // ビルを選びやすいように、触っている間は回さない
-    for (const type of ['pointermove', 'pointerdown', 'wheel'] as const) {
+    for (const type of ['pointermove', 'pointerdown', 'pointerup', 'wheel'] as const) {
       this.canvas.addEventListener(type, () => (this.idle = 0), { passive: true })
     }
     this.checkRatio = watchSize(this.canvas, (width, height, ratio) =>
@@ -168,6 +170,7 @@ export class CityScreen {
 
   /** leftは、メニューの分として左に空ける幅。 */
   frame(seconds: number, left: number, still: boolean): void {
+    this.still = still
     const change = still ? 1 : seconds / COVER_TIME
     this.cover = this.isOpen ? Math.min(1, this.cover + change) : Math.max(0, this.cover - change)
     this.canvas.style.opacity = String(smooth(this.cover))
@@ -193,7 +196,9 @@ export class CityScreen {
     this.view.reserved = this.reservedAreas(left)
     if (!still) this.turn(seconds, selected)
     this.view.draw(model, smooth(this.cover), still)
-    if (!still && this.rings.saw(model.rings.at(-1) ?? null, model.time)) this.sound.ping()
+    // 閉じた後も、消えていく間は動いている
+    const ring = !still && this.rings.saw(model.rings.at(-1) ?? null, model.time)
+    if (ring && this.isOpen) this.sound.ping()
 
     this.textAge += seconds
     if (this.textAge < TEXT_INTERVAL) return
@@ -226,13 +231,13 @@ export class CityScreen {
     const { drive: name } = volume
     const listed = { used: Math.max(1, volume.total - volume.free), total: volume.total }
     const open = ({ used, total } = listed): void => {
-      this.sound.prepare()
+      if (!this.still) this.sound.prepare()
       this.model = new CityModel({ name, used, total })
       this.names.forget()
       this.view.camera.reset()
       this.rings.reset()
-      this.idle = Infinity
       this.select(null)
+      this.idle = Infinity // 始めは回しておく
       this.counter.classList.remove('settled')
       this.textAge = Infinity
       if (this.isOpen) return
@@ -280,6 +285,7 @@ export class CityScreen {
 
   private select(id: number | null): void {
     this.view.selectedId = id
+    this.idle = 0 // 欄を閉じた直後に、待たずに回り出さないようにする
     this.panel.hidden = id === null
     this.shownDetail = ''
     this.textAge = Infinity

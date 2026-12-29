@@ -9,7 +9,7 @@ const ATTACK = 0.012
 /** 1オクターブ上を混ぜる量。 */
 const OVERTONE = 0.05
 const LOUDNESS = 0.55
-const VOLUME = 0.5
+const VOLUME = 0.35
 /** 海の中のような響きの強さと長さ(秒)。 */
 const ECHO = 0.35
 const ECHO_TIME = 3.2
@@ -34,7 +34,8 @@ export class Sonar {
   /** 切ると、鳴っている音もすぐに止める。 */
   setOn(on: boolean): void {
     this.on = on
-    if (!on) this.close()
+    if (on) this.prepare()
+    else this.close()
   }
 
   /** もうすぐ鳴らす。初めて音の出口を開くときは0.1秒ほど画面が止まるので、輪が出る前に済ませる。 */

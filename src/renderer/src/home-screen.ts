@@ -42,7 +42,7 @@ interface Hooks {
 const EDIT_ROW_WIDTH = 900
 const EDIT_ROW_HEIGHT = 54
 /** PCへの寄り具合がこれより小さければ、走査の輪が見えている。 */
-const RING_VISIBLE = 0.5
+const RING_VISIBLE = 0.7
 
 /** 家全体のネットワーク図の画面。 */
 export class HomeScreen {
@@ -220,7 +220,7 @@ export class HomeScreen {
 
   /** 図を差し替え、演出を最初から始める。 */
   private show(next: Shown): void {
-    this.hooks.sound.prepare()
+    if (!this.still) this.hooks.sound.prepare()
     this.shown = next
     this.view.show(next.model)
     this.view.camera.reset()

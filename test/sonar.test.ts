@@ -72,6 +72,7 @@ describe('ソナーの音', () => {
     sonar.ping()
     expect(calls).toEqual([])
     sonar.setOn(true)
+    expect(calls).toEqual(['open', 'resume']) // 輪が出る前に、開いておく
     sonar.ping()
     sonar.setOn(false)
     expect(calls.at(-1)).toBe('close')
