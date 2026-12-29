@@ -4,6 +4,7 @@ import type { Network } from './network'
 import type { CaseConfig, PcMetrics } from './pc'
 import type { SavedNetwork } from './saved'
 import type { ScannedDevice, ScanResult } from './scan-result'
+import type { ViewSettings } from './view'
 
 export const CHANNELS = {
   loadSample: 'sample:load',
@@ -24,8 +25,8 @@ export const CHANNELS = {
   startCity: 'city:start',
   stopCity: 'city:stop',
   cityUpdate: 'city:update',
-  loadMenuOpen: 'app:load-menu-open',
-  saveMenuOpen: 'app:save-menu-open',
+  loadView: 'app:load-view',
+  saveView: 'app:save-view',
   startSensors: 'sensors:start',
   stopSensors: 'sensors:stop',
   sensorsLost: 'sensors:lost',
@@ -86,9 +87,9 @@ export interface RigoramaApi {
   /** ケースの中の構成。 */
   loadCase(): Promise<CaseConfig>
   saveCase(config: CaseConfig): Promise<void>
-  /** 左のメニューを開いているか。 */
-  loadMenuOpen(): Promise<boolean>
-  saveMenuOpen(open: boolean): Promise<void>
+  /** 画面の設定。 */
+  loadView(): Promise<ViewSettings>
+  saveView(view: ViewSettings): Promise<void>
   /** 温度とファンの読み取りを始める。Windowsの許可画面が出る。 */
   startSensors(): Promise<SensorStatus>
   stopSensors(): Promise<void>

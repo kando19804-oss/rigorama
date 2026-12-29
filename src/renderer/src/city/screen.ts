@@ -3,7 +3,10 @@ import type { MarkedVolume } from '../../../shared/disk'
 import type { RigoramaApi } from '../../../shared/ipc'
 import { formatBytes } from '../bytes'
 import { create, element, watchSize } from '../dom'
+import { clamp } from '../color'
 import { PointerControl } from '../pointer'
+import { RingWatch } from '../ring-watch'
+import type { RingSound } from '../sonar'
 import { CityModel } from './model'
 import { CityNames } from './names'
 import { SampleWalk } from './sample'
@@ -17,6 +20,11 @@ const COVER_TIME = 0.7
 const TEXT_INTERVAL = 0.07
 /** 調べているフォルダーの名前を替える速さ(1秒あたり)。 */
 const NAMES_PER_SECOND = 2.2
+/** マウスを止めてから、また回り始めるまでと、ふつうの速さになるまでの時間(秒)。 */
+const TURN_WAIT = 4
+const TURN_EASE = 2
+/** 回る速さ。家の図の何倍か。 */
+const TURN_SPEED = 0.5
 /** 右の欄が図の横に並ぶ、窓の幅の下限と、その分の幅。style.cssと合わせる。 */
 const WIDE = '(width >= 900px)'
 const PANEL_ROOM = 310
@@ -70,6 +78,9 @@ export class CityScreen {
   private request = 0
   /** 走査を始められなかった理由。 */
   private failure: string | null = null
+  private readonly rings = new RingWatch()
+  /** 街の上でマウスを動かすか、触るかしてからの時間(秒)。 */
+  private idle = Infinity
   private right = 0
   /** 見出しの下の端。狭い窓では、行が増えることがある。 */
   private headBottom = 0
@@ -79,13 +90,19 @@ export class CityScreen {
   constructor(
     private readonly api: RigoramaApi,
     /** 開いたか、閉じた。 */
-    private readonly onToggle: () => void
+    private readonly onToggle: () => void,
+    /** 光の輪に合わせて鳴らす音。 */
+    private readonly sound: RingSound
   ) {
     this.view = new CityView(this.canvas, this.names)
     this.pointer = new PointerControl(this.canvas, this.view.camera, (x, y) => {
       const id = this.view.buildingAt(x, y)
       this.select(id === this.view.selectedId ? null : id)
     })
+    // ビルを選びやすいように、触っている間は回さない
+    for (const type of ['pointermove', 'pointerdown', 'wheel'] as const) {
+      this.canvas.addEventListener(type, () => (this.idle = 0), { passive: true })
+    }
     this.checkRatio = watchSize(this.canvas, (width, height, ratio) =>
       this.view.resize(width, height, ratio)
     )
@@ -174,13 +191,22 @@ export class CityScreen {
     const sheet = selected && !this.wide.matches ? camera.height * SHEET_SHARE : 0
     camera.setInsets(left, sheet, this.right)
     this.view.reserved = this.reservedAreas(left)
-    if (!still) this.pointer.autoRotate(seconds)
+    if (!still) this.turn(seconds, selected)
     this.view.draw(model, smooth(this.cover), still)
+    if (!still && this.rings.saw(model.rings.at(-1) ?? null, model.time)) this.sound.ping()
 
     this.textAge += seconds
     if (this.textAge < TEXT_INTERVAL) return
     this.textAge = 0
     this.showText(model)
+  }
+
+  /** 触っていない間だけ、ゆっくり回す。ビルを選んでいる間は止めておく。 */
+  private turn(seconds: number, selected: boolean): void {
+    this.idle += seconds
+    const speed = selected ? 0 : clamp((this.idle - TURN_WAIT) / TURN_EASE)
+    this.pointer.paused = speed === 0
+    this.pointer.autoRotate(seconds * TURN_SPEED * speed)
   }
 
   /** 見出しと右上のボタン、右の欄に、名札を重ねない。 */
@@ -200,9 +226,12 @@ export class CityScreen {
     const { drive: name } = volume
     const listed = { used: Math.max(1, volume.total - volume.free), total: volume.total }
     const open = ({ used, total } = listed): void => {
+      this.sound.prepare()
       this.model = new CityModel({ name, used, total })
       this.names.forget()
       this.view.camera.reset()
+      this.rings.reset()
+      this.idle = Infinity
       this.select(null)
       this.counter.classList.remove('settled')
       this.textAge = Infinity

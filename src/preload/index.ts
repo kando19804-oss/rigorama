@@ -30,8 +30,8 @@ const api: RigoramaApi = {
   },
   loadCase: () => ipcRenderer.invoke(CHANNELS.loadCase),
   saveCase: (config) => ipcRenderer.invoke(CHANNELS.saveCase, config),
-  loadMenuOpen: () => ipcRenderer.invoke(CHANNELS.loadMenuOpen),
-  saveMenuOpen: (open) => ipcRenderer.invoke(CHANNELS.saveMenuOpen, open),
+  loadView: () => ipcRenderer.invoke(CHANNELS.loadView),
+  saveView: (view) => ipcRenderer.invoke(CHANNELS.saveView, view),
   startSensors: () => ipcRenderer.invoke(CHANNELS.startSensors),
   stopSensors: () => ipcRenderer.invoke(CHANNELS.stopSensors),
   onSensorsLost: (listener) => {

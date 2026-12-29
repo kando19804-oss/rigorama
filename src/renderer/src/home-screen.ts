@@ -9,9 +9,11 @@ import { editHint, EditPanel } from './edit-panel'
 import type { ExportScene } from './export'
 import { HomeExport } from './export-home'
 import { PointerControl, type Grab } from './pointer'
+import { RingWatch } from './ring-watch'
 import { SceneModel } from './scene/model'
 import { SceneView, type Description } from './scene/view'
 import { HomeSession } from './session'
+import type { RingSound } from './sonar'
 import { StartDialog } from './start-dialog'
 
 /** 今、図に出しているもの。 */
@@ -32,11 +34,15 @@ interface Hooks {
   onSampleChange(sample: boolean): void
   /** 編集を始めたか、終えた。 */
   onEditingChange(editing: boolean): void
+  /** 走査の輪に合わせて鳴らす音。 */
+  sound: RingSound
 }
 
 /** 窓の幅がこれより狭いと、編集中のボタンが下に並ぶ。その幅と高さは、style.cssと合わせる。 */
 const EDIT_ROW_WIDTH = 900
 const EDIT_ROW_HEIGHT = 54
+/** PCへの寄り具合がこれより小さければ、走査の輪が見えている。 */
+const RING_VISIBLE = 0.5
 
 /** 家全体のネットワーク図の画面。 */
 export class HomeScreen {
@@ -58,6 +64,7 @@ export class HomeScreen {
   private readonly moveButton = element<HTMLButtonElement>('move')
   private editing = false
   private readonly checkRatio: () => void
+  private readonly rings = new RingWatch()
   private startedAt = performance.now()
   private still = false
 
@@ -192,6 +199,8 @@ export class HomeScreen {
     if (!still && !dive) this.pointer.autoRotate(seconds)
     view.selfColor = selfColor
     view.draw(time, !still, dive)
+    const ring = !still && this.rings.saw(shown.model.ringStartedAt(time), time)
+    if (ring && dive < RING_VISIBLE) this.hooks.sound.ping()
 
     updateInfo(view.describe(time), this.hint(), this.editing, view.dropTargetName())
     this.updatePanel()
@@ -211,10 +220,12 @@ export class HomeScreen {
 
   /** 図を差し替え、演出を最初から始める。 */
   private show(next: Shown): void {
+    this.hooks.sound.prepare()
     this.shown = next
     this.view.show(next.model)
     this.view.camera.reset()
     this.startedAt = performance.now()
+    this.rings.reset()
     this.hooks.onSampleChange(next.sample)
   }
 

@@ -180,8 +180,7 @@ export class CityView {
       }
     }
     if (still) return
-    this.drawRing(top, model.time - 0.35)
-    if (model.settledAt !== null) this.drawRing(top, model.time - model.settledAt)
+    for (const at of model.rings) this.drawRing(top, model.time - at)
   }
 
   private drawGrid(half: number, shown: number): void {

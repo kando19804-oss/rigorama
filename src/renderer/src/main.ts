@@ -3,6 +3,7 @@ import '@fontsource/ibm-plex-sans-jp/600.css'
 import '@fontsource/ibm-plex-sans-jp/700.css'
 import './style.css'
 import type { RigoramaApi } from '../../shared/ipc'
+import type { ViewSettings } from '../../shared/view'
 import { CITY_TITLE, CityScreen } from './city/screen'
 import { create, element } from './dom'
 import { ExportDialog } from './export-dialog'
@@ -11,6 +12,7 @@ import { HomeScreen } from './home-screen'
 import { SideMenu } from './menu'
 import { PC_TITLE } from './pc/export'
 import { PcScreen } from './pc/screen'
+import { Sonar } from './sonar'
 import { Transition } from './transition'
 
 declare global {
@@ -33,18 +35,39 @@ const page = document.body.classList
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 async function start(): Promise<void> {
-  const [sample, config, menuOpen] = await Promise.all([
+  const [sample, config, savedView] = await Promise.all([
     api.loadSample(),
     api.loadCase(),
-    api.loadMenuOpen()
+    api.loadView()
   ])
-  const menu = new SideMenu(menuOpen, (open) => {
-    api.saveMenuOpen(open).catch((error: unknown) => console.error(error))
-  })
-  const city = new CityScreen(api, () => {
-    page.toggle('in-city', city.isOpen)
-    showPlace()
-  })
+  let view = savedView
+  const keep = (change: Partial<ViewSettings>): void => {
+    view = { ...view, ...change }
+    api.saveView(view).catch((error: unknown) => console.error(error))
+  }
+  const menu = new SideMenu(view.menuOpen, (menuOpen) => keep({ menuOpen }))
+  const sonar = new Sonar(view.sound)
+  // どの画面のメニューにもあり、同じ設定を切り替える
+  const soundButtons = document.querySelectorAll('.sound')
+  const showSound = (): void => {
+    for (const button of soundButtons) button.setAttribute('aria-pressed', String(view.sound))
+  }
+  for (const button of soundButtons) {
+    button.addEventListener('click', () => {
+      keep({ sound: !view.sound })
+      sonar.setOn(view.sound)
+      showSound()
+    })
+  }
+  showSound()
+  const city = new CityScreen(
+    api,
+    () => {
+      page.toggle('in-city', city.isOpen)
+      showPlace()
+    },
+    sonar
+  )
   const pc = new PcScreen(api, config, (volume, asleep) => city.visit(volume, asleep))
   const home = new HomeScreen(api, sample, {
     onEnterPc: () => transition.go('pc'),
@@ -53,7 +76,8 @@ async function start(): Promise<void> {
       pc.setSample(isSample)
       city.setSample(isSample)
     },
-    onEditingChange: (editing) => menu.setEditing(editing)
+    onEditingChange: (editing) => menu.setEditing(editing),
+    sound: sonar
   })
   const showPlace = (): void => {
     const inside = transition.target === 'pc'

@@ -30,6 +30,9 @@ const QUEUE_TIME = 6
 const STOPPED_QUEUE_TIME = 1
 const GROW_TIME = 0.6
 
+/** 始まりの光の輪が出る時刻(秒)。 */
+const FIRST_RING = 0.35
+
 /** 走査の間は少し寄り、終わったら引く。 */
 const CLOSE_UP = 1.2
 
@@ -96,6 +99,13 @@ export class CityModel {
   /** 数え終わった容量とファイル数。 */
   get counted(): { size: number; files: number } {
     return this.latest ?? { size: 0, files: 0 }
+  }
+
+  /** 光の輪が広がり始めた時刻。始まりと、結果が決まったときに出る。 */
+  get rings(): number[] {
+    const { settledAt, state, time } = this
+    const ends = settledAt !== null && state === 'done' ? [settledAt] : []
+    return [FIRST_RING, ...ends].filter((at) => at <= time)
   }
 
   get waiting(): number {
