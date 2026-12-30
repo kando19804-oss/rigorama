@@ -681,11 +681,30 @@ describe('右の一覧', () => {
     process(3, 'c', { memory: 20, cpu: 90 })
   ]
   const apps = [...openTank(list).apps.values()]
-  const names = (sorted: { name: string }[]) => sorted.map((a) => a.name).join('')
+  const real = (app: { name: string }): string => app.name
+  const names = (sorted: { name: string }[]) => sorted.map(real).join('')
 
   it('メモリの順と、CPUの順に並べる', () => {
-    expect(names(sortApps(apps, 'memory'))).toBe('bca')
-    expect(names(sortApps(apps, 'cpu'))).toBe('cab')
+    expect(names(sortApps(apps, 'memory', real))).toBe('bca')
+    expect(names(sortApps(apps, 'cpu', real))).toBe('cab')
+  })
+
+  it('名前の順は、大文字と小文字を分けず、数字は大きさで比べる', () => {
+    const mixed = ['Zoo', 'app10', 'かに', 'App2', 'beta', 'いか', 'app1']
+    const tank = openTank(mixed.map((name, i) => process(i + 1, name)))
+    expect(sortApps([...tank.apps.values()], 'name', real).map(real)).toEqual([
+      ...['app1', 'App2', 'app10', 'beta', 'Zoo'],
+      ...['いか', 'かに']
+    ])
+  })
+
+  it('名前を隠している間は、画面に出ている呼び名の順に並べる', () => {
+    const tank = openTank(Array.from({ length: 12 }, (_, i) => process(i + 1, `架空${99 - i}`)))
+    const mask = new TankNames()
+    mask.masked = true
+    const all = [...tank.apps.values()]
+    const shown = sortApps(all, 'name', (app) => mask.app(app)).map((app) => mask.app(app))
+    expect(shown).toEqual(all.map((_, i) => `アプリ ${i + 1}`))
   })
 
   it('CPUは、PC全体に対する割合で書く', () => {

@@ -32,10 +32,23 @@ describe('左のメニュー', () => {
     expect(menu.open).toBe(true)
   })
 
-  it('広い窓では、メニューの外を押しても閉じない', () => {
+  it('広い窓では、Escやメニューの中のボタンでは閉じない', () => {
     const menu = new MenuState(true, true)
     expect(menu.dismiss()).toBe(false)
     expect(menu.open).toBe(true)
+  })
+
+  it('図の何もない所を押すと閉じ、広い窓ではそれも覚えさせる。もう一度押しても開かない', () => {
+    const wide = new MenuState(true, true)
+    expect(wide.close()).toBe(false)
+    expect(wide.open).toBe(false)
+    expect(wide.close()).toBeNull()
+    expect(wide.open).toBe(false)
+
+    const narrow = new MenuState(true, false)
+    narrow.toggle()
+    expect(narrow.close()).toBeNull()
+    expect(narrow.open).toBe(false)
   })
 
   it('編集中は閉じられない。狭い窓で始めた編集の途中で広げても、終わらせるボタンが見える', () => {
@@ -45,6 +58,7 @@ describe('左のメニュー', () => {
     menu.setWide(true)
     expect([menu.open, menu.room]).toEqual([true, MENU_WIDTH])
     expect(menu.toggle()).toBeNull()
+    expect(menu.close()).toBeNull()
     expect(menu.open).toBe(true)
     menu.setEditing(false)
     expect(menu.open).toBe(false)

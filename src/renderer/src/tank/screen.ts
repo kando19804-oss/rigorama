@@ -71,11 +71,15 @@ export class TankScreen {
   private drawnAt = -Infinity
   private receivedAt = -Infinity
   private menuRoom = 0
+  /** 消えていた文字と操作部を戻すために、押したところか。 */
+  private pressedToWake = false
 
   constructor(
     private readonly api: RigoramaApi,
     /** 開いたか、閉じた。 */
-    private readonly onToggle: () => void
+    private readonly onToggle: () => void,
+    /** 何も選んでいないときに、何もない所を押した。 */
+    onBlank: () => void
   ) {
     this.view = new TankView(this.canvas, this.space, this.names)
     this.checkRatio = watchSize(this.canvas, (width, height, ratio) => this.view.resize(width, height, ratio))
@@ -90,6 +94,10 @@ export class TankScreen {
     this.opener.addEventListener('click', () => this.open())
     this.canvas.addEventListener('click', ({ clientX, clientY }) => {
       const dweller = this.view.dwellerAt(clientX, clientY)
+      if (!dweller && !this.view.chosen) {
+        if (!this.pressedToWake) onBlank()
+        return
+      }
       this.choose(dweller === this.view.chosen ? null : dweller)
     })
     this.closer.addEventListener('click', () => {
@@ -109,6 +117,7 @@ export class TankScreen {
         this.showScene()
       })
     }
+    addEventListener('pointerdown', () => (this.pressedToWake = this.timer.quiet)) // 下のwakeより先に見る
     for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const) {
       addEventListener(type, () => this.wake(), { passive: true })
     }

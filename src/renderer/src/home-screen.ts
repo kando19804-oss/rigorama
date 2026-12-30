@@ -34,6 +34,8 @@ interface Hooks {
   onSampleChange(sample: boolean): void
   /** 編集を始めたか、終えた。 */
   onEditingChange(editing: boolean): void
+  /** 何も選んでいないときに、何もない所を押した。 */
+  onBlank(): void
   /** 走査の輪に合わせて鳴らす音。 */
   sound: RingSound
 }
@@ -276,7 +278,9 @@ export class HomeScreen {
 
   private tap(x: number, y: number): void {
     // 編集中は、自分のPCもほかの機器と同じように選ぶ
-    if (!this.editing && this.view.nodeAt(x, y)?.device.isSelf) this.hooks.onEnterPc()
+    const node = this.view.nodeAt(x, y)
+    if (!this.editing && node?.device.isSelf) this.hooks.onEnterPc()
+    else if (!node && !this.view.selected()) this.hooks.onBlank()
     else this.view.selectAt(x, y)
   }
 

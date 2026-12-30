@@ -734,7 +734,7 @@ footer {
 
 #tank-order {
   display: grid;
-  grid-template-columns: 1fr 52px 60px;
+  grid-template-columns: 1fr 52px 52px 60px;
   gap: 4px;
   align-items: center;
   padding: 0 6px 4px;

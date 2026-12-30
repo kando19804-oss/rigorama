@@ -43,6 +43,11 @@ export class MenuState {
     return this.kept
   }
 
+  /** 開いていたら閉じる。覚えておく状態が変わったら、新しい状態を返す。 */
+  close(): boolean | null {
+    return this.open ? this.toggle() : null
+  }
+
   /** 図に重ねて出していたら閉じて、trueを返す。 */
   dismiss(): boolean {
     const was = !this.wide && this.over
@@ -68,18 +73,18 @@ export class SideMenu {
   private readonly button = element<HTMLButtonElement>('menu-toggle')
   private readonly state: MenuState
 
-  constructor(open: boolean, onKeep: (open: boolean) => void) {
+  constructor(
+    open: boolean,
+    /** 覚えておく状態が変わった。 */
+    private readonly onKeep: (open: boolean) => void
+  ) {
     const wide = matchMedia(WIDE)
     this.state = new MenuState(open, wide.matches)
     wide.addEventListener('change', () => {
       this.state.setWide(wide.matches)
       this.show()
     })
-    this.button.addEventListener('click', () => {
-      const kept = this.state.toggle()
-      this.show()
-      if (kept !== null) onKeep(kept)
-    })
+    this.button.addEventListener('click', () => this.apply(this.state.toggle()))
     element('menu-back').addEventListener('click', () => this.dismiss())
     // 押したボタンの処理より先に閉じ、開いた画面を閉じたときに、焦点が戻る先を残す
     this.panel.addEventListener(
@@ -92,6 +97,11 @@ export class SideMenu {
     this.show()
     this.left = this.state.room
     this.finishMoving() // 開いた状態で始めるときに、横から滑り込んでくるのを見せない
+  }
+
+  /** 図の何もない所が押された。 */
+  close(): void {
+    this.apply(this.state.close())
   }
 
   /** 図に重ねて出していたら閉じて、trueを返す。 */
@@ -119,6 +129,11 @@ export class SideMenu {
     const goal = this.state.room
     const rest = goal - this.left
     this.left = still || Math.abs(rest) < 0.5 ? goal : this.left + rest * (1 - Math.exp(-seconds * 14))
+  }
+
+  private apply(kept: boolean | null): void {
+    this.show()
+    if (kept !== null) this.onKeep(kept)
   }
 
   private finishMoving(): void {

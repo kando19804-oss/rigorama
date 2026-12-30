@@ -6,7 +6,11 @@ import type { App } from './creature'
 import type { TankNames } from './names'
 import { MAX_WORRIES, type Worry } from './worry'
 
-export type Order = 'cpu' | 'memory'
+const ORDERS = ['name', 'cpu', 'memory'] as const
+export type Order = (typeof ORDERS)[number]
+
+/** 大文字と小文字は分けず、数字は大きさで比べる。 */
+const NAME_ORDER = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' })
 
 /** 働いていないエビの、殻の色。 */
 const SHELL: Rgb = [130, 180, 188]
@@ -18,12 +22,20 @@ const SHAPES: Record<Creature, string> = {
   shrimp: 'M3 8q7-6 12 1q2 4-1 7M3 8q3 4 9 3M3 8L1 3M6 11v4M9 11.4v4'
 }
 
-/** 多い順に並べる。CPUが同じなら、メモリの多い順にする。 */
-export const sortApps = (apps: readonly App[], order: Order): App[] =>
-  [...apps].sort(
-    (a, b) =>
-      (order === 'cpu' ? (b.cpu ?? 0) - (a.cpu ?? 0) : 0) || b.memory - a.memory || (a.key < b.key ? -1 : 1)
+const byKey = (a: App, b: App): number => (a.key < b.key ? -1 : 1)
+
+/** CPUとメモリは多い順に、名前はnameOfが返す、画面に出す名前の順に並べる。CPUが同じなら、メモリの多い順にする。 */
+export function sortApps(apps: readonly App[], order: Order, nameOf: (app: App) => string): App[] {
+  if (order === 'name') {
+    return apps
+      .map((app) => ({ app, name: nameOf(app) }))
+      .sort((a, b) => NAME_ORDER.compare(a.name, b.name) || byKey(a.app, b.app))
+      .map(({ app }) => app)
+  }
+  return [...apps].sort(
+    (a, b) => (order === 'cpu' ? (b.cpu ?? 0) - (a.cpu ?? 0) : 0) || b.memory - a.memory || byKey(a, b)
   )
+}
 
 /** PC全体に対する割合。 */
 export function cpuShare(cpu: number, cores: number): string {
@@ -83,6 +95,7 @@ export class AppList {
   private readonly panel = element<HTMLDetailsElement>('tank-list')
   private readonly back = element<HTMLDetailsElement>('tank-back')
   private readonly orderButtons = {
+    name: element<HTMLButtonElement>('tank-by-name'),
     cpu: element<HTMLButtonElement>('tank-by-cpu'),
     memory: element<HTMLButtonElement>('tank-by-memory')
   }
@@ -123,7 +136,7 @@ export class AppList {
     // 離した知らせが届かなくても、並びが止まったままにならないようにする
     addEventListener('pointermove', ({ buttons }) => buttons || (this.pressed = false), { passive: true })
     for (const details of [this.panel, this.back]) details.addEventListener('toggle', () => this.render())
-    for (const order of ['cpu', 'memory'] as const) {
+    for (const order of ORDERS) {
       this.orderButtons[order].addEventListener('click', () => {
         this.order = order
         this.render()
@@ -189,7 +202,9 @@ export class AppList {
         this.clear(part) // 開いたときに、古い並びや、隠す前の名前を見せない
         continue
       }
-      if (!this.pressed || !part.keys.length) this.arrange(part, sortApps(own, this.order))
+      if (!this.pressed || !part.keys.length) {
+        this.arrange(part, sortApps(own, this.order, (app) => this.names.app(app)))
+      }
       for (const app of own) this.write(app)
     }
     // 押している間は、終わったアプリの行もまだ画面に残っている
@@ -259,7 +274,7 @@ export class AppList {
   }
 
   private showOrder(): void {
-    for (const order of ['cpu', 'memory'] as const) {
+    for (const order of ORDERS) {
       this.orderButtons[order].setAttribute('aria-pressed', String(order === this.order))
     }
   }

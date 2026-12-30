@@ -49,10 +49,12 @@ export class PcScreen {
     api: RigoramaApi,
     config: CaseConfig,
     /** ディスクの欄で、「街を見る」が押された。 */
-    onVisit: (volume: MarkedVolume, asleep: boolean) => void
+    onVisit: (volume: MarkedVolume, asleep: boolean) => void,
+    /** 模型の画面を押した。押して選べるものは、ここにはない。 */
+    onBlank: () => void
   ) {
     this.view = new PcView(this.canvas, config)
-    this.pointer = new PointerControl(this.canvas, this.view.camera, () => {})
+    this.pointer = new PointerControl(this.canvas, this.view.camera, onBlank)
     this.applyPump()
     const caseDialog = new CaseDialog(api, (next) => {
       this.view.config = next

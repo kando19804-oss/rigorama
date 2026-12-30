@@ -98,13 +98,16 @@ export class CityScreen {
     private readonly api: RigoramaApi,
     /** 開いたか、閉じた。 */
     private readonly onToggle: () => void,
+    /** 何も選んでいないときに、何もない所を押した。 */
+    onBlank: () => void,
     /** 光の輪に合わせて鳴らす音。 */
     private readonly sound: RingSound
   ) {
     this.view = new CityView(this.canvas, this.names)
     this.pointer = new PointerControl(this.canvas, this.view.camera, (x, y) => {
       const id = this.view.buildingAt(x, y)
-      this.select(id === this.view.selectedId ? null : id)
+      if (id === null && this.view.selectedId === null) onBlank()
+      else this.select(id === this.view.selectedId ? null : id)
     })
     // ビルを選びやすいように、触っている間は回さない
     for (const type of ['pointermove', 'pointerdown', 'pointerup', 'wheel'] as const) {

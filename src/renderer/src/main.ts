@@ -61,20 +61,26 @@ async function start(): Promise<void> {
     })
   }
   showSound()
+  const closeMenu = (): void => menu.close()
   const city = new CityScreen(
     api,
     () => {
       page.toggle('in-city', city.isOpen)
       showPlace()
     },
+    closeMenu,
     sonar
   )
-  const tank = new TankScreen(api, () => {
-    if (tank.isOpen) city.leave() // 街が始まるのを待っていたら、やめる。2つ同時には開かない
-    page.toggle('in-tank', tank.isOpen)
-    showPlace()
-  })
-  const pc = new PcScreen(api, config, (volume, asleep) => city.visit(volume, asleep))
+  const tank = new TankScreen(
+    api,
+    () => {
+      if (tank.isOpen) city.leave() // 街が始まるのを待っていたら、やめる。2つ同時には開かない
+      page.toggle('in-tank', tank.isOpen)
+      showPlace()
+    },
+    closeMenu
+  )
+  const pc = new PcScreen(api, config, (volume, asleep) => city.visit(volume, asleep), closeMenu)
   const home = new HomeScreen(api, sample, {
     onEnterPc: () => transition.go('pc'),
     onShowHome: () => transition.go('home'),
@@ -84,6 +90,7 @@ async function start(): Promise<void> {
       tank.setSample(isSample)
     },
     onEditingChange: (editing) => menu.setEditing(editing),
+    onBlank: closeMenu,
     sound: sonar
   })
   /** 街か水槽を開いていたら閉じて、trueを返す。 */
