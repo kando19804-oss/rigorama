@@ -7,6 +7,7 @@ import { FPS, SECONDS } from './clock'
 import { Film } from './film'
 import { HowTo } from './howto'
 import { HEIGHT, RATIO, WIDTH, type Movie } from './parts'
+import { TankFilm } from './tank'
 
 // ビルドに取り込まれないように、動かすときに読む
 const load = (globalThis as unknown as { require: (name: string) => any }).require
@@ -14,7 +15,9 @@ const { ipcRenderer } = load('electron')
 const { spawn } = load('node:child_process')
 const { writeFileSync, mkdirSync } = load('node:fs')
 
-const MOVIES: Record<string, { create(canvas: HTMLCanvasElement): Promise<Movie> }> = { pv: Film, howto: HowTo, city: CityFilm }
+const MOVIES: Record<string, { create(canvas: HTMLCanvasElement): Promise<Movie> }> = { pv: Film, howto: HowTo, city: CityFilm, tank: TankFilm }
+/** 描き出す前に、捨てるコマの数。水槽の魚は何コマかに1回だけ描き直すので、つなぎ目でずれないようにする。 */
+const WARM_UP = 16
 const option = (name: string): string | undefined =>
   process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 
@@ -54,8 +57,9 @@ async function run(): Promise<void> {
   const started = performance.now()
   for (let i = 0; i < to; i++) {
     film.step(i)
-    if (i < from) continue
+    if (i < from - WARM_UP) continue
     film.draw(i / FPS)
+    if (i < from) continue
     const { data } = g.getImageData(0, 0, canvas.width, canvas.height)
     if (!ffmpeg.stdin.write(new Uint8Array(data.buffer))) {
       await new Promise((done) => ffmpeg.stdin.once('drain', done))
