@@ -98,6 +98,8 @@ body:not(.in-tank) .at-tank,
   border-radius: 6px;
   background: rgb(5 17 21 / 0.82);
   font-size: 13px;
+  scrollbar-width: thin;
+  scrollbar-color: #2c515a transparent;
 }
 
 #disks summary,
