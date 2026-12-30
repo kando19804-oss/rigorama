@@ -32,8 +32,8 @@ export interface Extent {
 /** 3つの階が収まる大きさ。 */
 const HOME_EXTENT: Extent = { width: 11.2, height: 10.6, drop: 0.5 }
 
-const WIDE_MARGINS: Margins = { top: 84, bottom: 96, labelTop: 76, labelBottom: 84 }
-const NARROW_MARGINS: Margins = { top: 100, bottom: 112, labelTop: 76, labelBottom: 100 }
+const WIDE_MARGINS: Margins = { top: 84, bottom: 114, labelTop: 76, labelBottom: 102 }
+const NARROW_MARGINS: Margins = { top: 100, bottom: 130, labelTop: 76, labelBottom: 118 }
 
 export class Camera {
   width = 0

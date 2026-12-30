@@ -1,8 +1,11 @@
 /** アプリの名前。変えるときは、補助プログラムのAssemblyTitle(許可画面に出る名前)も直す。 */
 export const APP_NAME = 'Rigorama'
 
-/** 作った人。水槽と、保存した画像や動画の隅に、アプリの名前と並べて出す。 */
+/** 作った人。 */
 export const MAKER = '結進舎'
+
+/** 画面と、保存した画像や動画の隅に、アプリの名前と並べて出す。年は、最初に公開した年。 */
+export const COPYRIGHT = `© 2026 ${MAKER} — YUISHIN IT Systems & Development`
 
 /**
  * 実行ファイルの名前。公開した後は、アプリの名前を変えても変えない。

@@ -352,7 +352,7 @@ export class TankView {
   private tag(model: TankModel, [left, right]: ClearRange): void {
     const { hovered, chosen, tags } = this
     const { height } = this.space
-    const room = { left, right, top: height * WATER_LINE, bottom: height - 12 }
+    const room = { left, right, top: height * WATER_LINE, bottom: height - 30 }
     const put = (dweller: Dweller, bright: boolean): void => {
       const { spot } = this.placed.find((p) => p.dweller === dweller)?.sticker ?? {}
       if (spot && !(dweller.type === 'fish' && dweller.waiting > 0)) tags.put(dweller, spot, bright, dweller.worry, room)

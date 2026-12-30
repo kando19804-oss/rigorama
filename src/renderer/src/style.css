@@ -410,7 +410,7 @@ footer {
   position: absolute;
   left: 16px;
   right: 16px;
-  bottom: 16px;
+  bottom: 34px;
   display: grid;
   justify-items: center;
   pointer-events: none;
@@ -451,22 +451,25 @@ footer {
   white-space: nowrap;
 }
 
-/* 録画や写真で広まっても、何のアプリかが分かるように、文字を消した後も残す */
-#tank-mark {
+/* 録画や写真で広まっても、何のアプリで、だれが作ったかが分かるように、どの画面にも出す。
+   水槽では、文字を消した後も残す。この分だけ、下の案内や数字を上げてある */
+#mark {
   position: absolute;
   right: 20px;
-  bottom: 14px;
+  bottom: 10px;
   margin: 0;
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 16px;
   color: var(--dim);
   opacity: 0.75;
   pointer-events: none;
   text-shadow: 0 1px 6px var(--bg);
+  white-space: nowrap;
 }
 
-#tank-mark b {
+#mark b {
   margin-right: 8px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink);
 }
@@ -1344,19 +1347,9 @@ legend {
     left: 16px;
     right: 16px;
     top: auto;
-    bottom: 16px;
+    bottom: 34px;
     width: auto;
     max-height: 38vh;
-  }
-
-  /* 下の案内の文に重ならないように、その上に出す */
-  #tank-mark {
-    right: 16px;
-    bottom: 42px;
-  }
-
-  #tank-detail:not([hidden]) ~ #tank-mark {
-    visibility: hidden;
   }
 
   #menu {
@@ -1372,7 +1365,7 @@ legend {
   .editing #menu {
     top: auto;
     right: 0;
-    bottom: 12px;
+    bottom: 30px;
     width: auto;
     padding: 0 16px;
     overflow: visible;
@@ -1406,7 +1399,7 @@ legend {
   }
 
   .editing footer {
-    bottom: 68px;
+    bottom: 86px;
   }
 }
 

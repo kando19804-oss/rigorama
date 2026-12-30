@@ -18,7 +18,7 @@ export const PC_TITLE = 'PCの中身'
 /** 数字を並べる幅。 */
 const READOUT_WIDTH = 760
 /** ディスクの欄は写さないので、右は空けない。 */
-const MARGINS: PcMargins = { top: 84, bottom: 118, right: 0 }
+const MARGINS: PcMargins = { top: 84, bottom: 136, right: 0 }
 
 export class PcExport implements ExportScene {
   /** 使用率などの数字だけで、名前やIPは出てこない。 */
@@ -68,7 +68,7 @@ export class PcExport implements ExportScene {
     const items = readouts(pc)
     const left = (EXPORT_WIDTH - READOUT_WIDTH) / 2
     const step = READOUT_WIDTH / items.length
-    const top = EXPORT_HEIGHT - 96
+    const top = EXPORT_HEIGHT - 114
     g.textAlign = 'left'
     items.forEach((r, i) => {
       const x = left + i * step

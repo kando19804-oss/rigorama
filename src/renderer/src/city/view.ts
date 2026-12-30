@@ -40,8 +40,8 @@ const STILL_TIME = 7
 /** 細かい所まで描く街区の数。広いものから順に数え、残りは、名前、敷地の区切り、道路の光を省く。 */
 const DETAILED_BLOCKS = 80
 
-const WIDE_MARGINS: Margins = { top: 92, bottom: 80, labelTop: 4, labelBottom: 60 }
-const NARROW_MARGINS: Margins = { top: 120, bottom: 80, labelTop: 4, labelBottom: 60 }
+const WIDE_MARGINS: Margins = { top: 92, bottom: 98, labelTop: 4, labelBottom: 78 }
+const NARROW_MARGINS: Margins = { top: 120, bottom: 98, labelTop: 4, labelBottom: 78 }
 
 const face = (c: Rgb, k: number, alpha: number): string =>
   rgba([c[0] * k + FACE_TINT[0], c[1] * k + FACE_TINT[1], c[2] * k + FACE_TINT[2]], alpha)

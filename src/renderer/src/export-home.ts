@@ -13,7 +13,7 @@ import type { SceneModel } from './scene/model'
 import { SceneView } from './scene/view'
 
 /** 操作部がないので、下の余白は画面より狭くてよい。 */
-const MARGINS: Margins = { top: 84, bottom: 36, labelTop: 76, labelBottom: 8 }
+const MARGINS: Margins = { top: 84, bottom: 50, labelTop: 76, labelBottom: 34 }
 /** 1秒あたりに回す角度。画面の自動回転と同じ速さ。 */
 const SPIN = 0.11
 export const HOME_TITLE = '家のつながり'
