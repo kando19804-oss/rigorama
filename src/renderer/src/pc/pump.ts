@@ -36,7 +36,7 @@ export interface PumpOption {
   text: string
 }
 
-/** 「構成」の、ポンプの選択肢。portsは今の端子で、測っていなければnull。 */
+/** 「自分のPCに合わせる」の、ポンプの選択肢。portsは今の端子で、測っていなければnull。 */
 export function pumpOptions(ports: readonly FanPort[] | null, chosen: PumpChoice | null): PumpOption[] {
   if (!ports) {
     return [chosen ? { value: chosen.id, text: chosen.name } : { value: '', text: '温度を測ると選べます' }]

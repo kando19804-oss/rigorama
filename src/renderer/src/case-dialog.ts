@@ -119,7 +119,7 @@ export class CaseDialog {
       this.status.textContent = ''
     } catch (error) {
       console.error(error)
-      this.status.textContent = '構成を保存できませんでした。'
+      this.status.textContent = '選んだ内容を保存できませんでした。'
     }
   }
 }

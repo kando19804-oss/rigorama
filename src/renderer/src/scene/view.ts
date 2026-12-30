@@ -196,7 +196,7 @@ export class SceneView {
     }
     return latest
       ? { title: `${this.displayName(latest)}を発見`, detail: this.displayIp(latest), route: [] }
-      : { title: 'スキャンを開始', detail: '', route: [] }
+      : { title: '調べ始めました', detail: '', route: [] }
   }
 
   selected(): SceneNode | null {

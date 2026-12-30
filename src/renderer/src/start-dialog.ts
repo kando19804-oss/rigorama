@@ -68,19 +68,19 @@ export class StartDialog {
     const found = this.targets.length > 0
     this.message.textContent = found
       ? (message ?? '')
-      : 'スキャンできるネットワークがありません。Wi-FiやLANケーブルの接続を確認してください。'
+      : '調べられるネットワークがありません。Wi-FiやLANケーブルの接続を確認してください。'
     this.message.hidden = !this.message.textContent
     this.consent.hidden = this.consented
     this.list.hidden = !found
     this.list.replaceChildren(
-      create('legend', '', 'スキャンするネットワーク'),
+      create('legend', '', '調べるネットワーク'),
       ...this.targets.map((t, i) => targetOption(t, i === 0, masked))
     )
     this.scanButton.textContent = !found
       ? 'もう一度確認'
       : this.consented
-        ? 'スキャン'
-        : '同意してスキャン'
+        ? '調べる'
+        : '同意して調べる'
     this.sampleButton.hidden = found || !offerSample
   }
 

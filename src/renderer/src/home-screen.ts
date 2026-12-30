@@ -252,7 +252,7 @@ export class HomeScreen {
         previous.model.rewind()
         this.show(previous)
       } else this.discard()
-      this.openStart('スキャンできませんでした。ネットワークの状態を確認してください。')
+      this.openStart('調べられませんでした。ネットワークの状態を確認してください。')
     } finally {
       this.scanning = false
       this.refreshButtons()
@@ -340,7 +340,7 @@ export class HomeScreen {
     element('sample').hidden = element('sample-menu').hidden = !sample
     scanButton.disabled = networkButton.disabled = exportButton.disabled = scanning
     this.moveButton.disabled = this.starting
-    scanButton.textContent = scanning ? 'スキャン中…' : session ? '再スキャン' : 'スキャン'
+    scanButton.textContent = scanning ? '調べています…' : session ? 'もう一度調べる' : '調べる'
     if (choices !== undefined) networkButton.hidden = choices < 2
     editButton.hidden = session === null
     // 編集の欄には本当の名前が出るので、隠している間は開かせない

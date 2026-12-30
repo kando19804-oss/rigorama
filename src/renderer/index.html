@@ -35,7 +35,7 @@
       <div class="at-home">
         <div class="view-only">
           <section>
-            <button id="scan" class="primary">スキャン</button>
+            <button id="scan" class="primary">調べる</button>
             <button id="network" hidden>ネットワークを選ぶ</button>
           </section>
           <section>
@@ -44,7 +44,7 @@
             <button class="sound">音を鳴らす</button>
           </section>
           <section>
-            <button id="export-start">書き出し</button>
+            <button id="export-start">画像や動画に保存</button>
           </section>
           <section id="sample-menu" hidden>
             <p>見本</p>
@@ -59,11 +59,11 @@
       <div class="at-pc">
         <section>
           <button id="sensors-open" hidden>温度を測る</button>
-          <button id="case-open">構成</button>
+          <button id="case-open">自分のPCに合わせる</button>
           <button class="sound">音を鳴らす</button>
         </section>
         <section>
-          <button id="pc-export">書き出し</button>
+          <button id="pc-export">画像や動画に保存</button>
         </section>
         <section id="pc-sample-menu" hidden>
           <p>見本</p>
@@ -185,7 +185,7 @@
     </footer>
 
     <dialog id="start" aria-labelledby="start-title">
-      <h2 id="start-title">自宅のネットワークをスキャン</h2>
+      <h2 id="start-title">自宅のネットワークを調べる</h2>
       <p id="start-message" role="alert" hidden></p>
       <div id="start-consent" hidden>
         <p id="start-notice"></p>
@@ -233,7 +233,7 @@
     </dialog>
 
     <dialog id="case" aria-labelledby="case-title">
-      <h2 id="case-title">構成</h2>
+      <h2 id="case-title">自分のPCに合わせる</h2>
       <h3>ケースの中</h3>
       <div class="fields">
         <label for="case-cooler">CPUの冷却</label>
@@ -312,8 +312,8 @@
     </dialog>
 
     <dialog id="export" aria-labelledby="export-title">
-      <h2 id="export-title">画像や動画に書き出す</h2>
-      <canvas id="export-preview" role="img" aria-label="書き出す図のプレビュー"></canvas>
+      <h2 id="export-title">画像や動画に保存</h2>
+      <canvas id="export-preview" role="img" aria-label="保存する図のプレビュー"></canvas>
       <label id="export-mask-label" class="check">
         <input id="export-mask" type="checkbox" />
         名前、IP、メーカーなどを隠す

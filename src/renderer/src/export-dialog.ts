@@ -80,10 +80,10 @@ export class ExportDialog {
       const saved = await this.api.saveExport(format, data)
       this.status.textContent = saved ? '保存しました' : '保存を取りやめました'
     } catch (error) {
-      if (running.signal.aborted) this.status.textContent = '書き出しをやめました'
+      if (running.signal.aborted) this.status.textContent = '保存をやめました'
       else {
         console.error(error)
-        this.status.textContent = '書き出せませんでした。空き容量や保存先を確認してください。'
+        this.status.textContent = '保存できませんでした。空き容量や保存先を確認してください。'
       }
     } finally {
       this.running = null
