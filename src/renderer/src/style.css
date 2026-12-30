@@ -214,23 +214,13 @@ body:not(.in-tank) .at-tank,
   background: var(--hot);
 }
 
-#disks .volume {
-  grid-template-columns: auto 1fr auto;
-}
-
-#disks .volume i {
-  grid-column: 1 / 3;
-}
-
 /* 画面を移るボタンなので、右上のボタンと色をそろえる。いくつも並ぶので、塗りつぶさない */
 .volume button {
   border-color: var(--hot);
   color: var(--hot);
-  grid-column: 3;
-  grid-row: 1 / 3;
-  align-self: center;
+  grid-column: 1 / -1;
   min-height: 36px;
-  padding: 0 9px;
+  margin-top: 8px;
   font-size: 13px;
 }
 
@@ -868,7 +858,7 @@ dd {
   justify-content: center;
 }
 
-/* 画面を移るボタンなので、「街を見る」と色をそろえる */
+/* 画面を移るボタンなので、「ディスクの街を見る」と色をそろえる */
 #tank-open {
   border-color: var(--hot);
   color: var(--hot);

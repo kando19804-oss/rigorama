@@ -97,7 +97,7 @@ export class DiskPanel {
 
   constructor(
     narrow: MediaQueryList,
-    /** 「街を見る」が押された。 */
+    /** 「ディスクの街を見る」が押された。 */
     private readonly onVisit: (volume: MarkedVolume, asleep: boolean) => void
   ) {
     const fold = (): void => void (this.panel.open = !narrow.matches)
@@ -160,9 +160,9 @@ export class DiskPanel {
   private volumeRow(v: MarkedVolume, asleep: boolean): HTMLElement {
     const bar = create('b', isAlmostFull(v) ? 'full' : '')
     bar.style.width = `${Math.max(0, Math.min(100, (1 - v.free / v.total) * 100))}%`
-    const visit = create('button', '', '街を見る')
+    const visit = create('button', '', 'ディスクの街を見る')
     visit.dataset.volume = v.id
-    visit.setAttribute('aria-label', `${v.drive} の街を見る`)
+    visit.setAttribute('aria-label', `${v.drive} のディスクの街を見る`)
     visit.addEventListener('click', () => this.onVisit(v, asleep))
     return create(
       'div',
