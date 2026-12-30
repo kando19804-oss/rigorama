@@ -6,6 +6,7 @@ import {
   QUALITY_VERY_HIGH,
   WebMOutputFormat
 } from 'mediabunny'
+import { APP_NAME, MAKER } from '../../shared/app'
 
 const EXPORT_SIZE = { width: 1920, height: 1080 }
 /** 1280×720の画面として描き、1.5倍の細かさで書き出す。文字が小さくなりすぎないようにするため。 */
@@ -93,9 +94,24 @@ export function drawHeading(
   g.fillText(rest, 21 + width, 76)
 }
 
+/** 右下の隅に、アプリの名前と作った人を小さく入れる。人に渡った後でも、何で作ったかが分かるようにする。 */
+export function drawCredit(canvas: HTMLCanvasElement): void {
+  const g = canvas.getContext('2d')!
+  const right = EXPORT_WIDTH - 20
+  const bottom = EXPORT_HEIGHT - 16
+  g.textAlign = 'left'
+  g.fillStyle = '#9dbbc0'
+  g.font = `400 13px ${EXPORT_FONT}`
+  const makerAt = right - g.measureText(MAKER).width
+  g.fillText(MAKER, makerAt, bottom)
+  g.fillStyle = '#eefaf9'
+  g.font = `600 15px ${EXPORT_FONT}`
+  g.fillText(APP_NAME, makerAt - 8 - g.measureText(APP_NAME).width, bottom)
+}
+
 /** フォントは使う文字の分だけ後から読まれるので、描く前にそろえておく。 */
 async function loadFonts({ text }: ExportScene): Promise<void> {
   await Promise.all(
-    [400, 600, 700].map((weight) => document.fonts.load(`${weight} 14px ${EXPORT_FONT}`, text))
+    [400, 600, 700].map((weight) => document.fonts.load(`${weight} 14px ${EXPORT_FONT}`, text + APP_NAME + MAKER))
   )
 }

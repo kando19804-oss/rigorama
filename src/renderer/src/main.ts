@@ -136,6 +136,7 @@ async function start(): Promise<void> {
   })
   element('pc-export').addEventListener('click', () => exportDialog.open(pc.exportScene()))
 
+  element('project-open').addEventListener('click', () => void api.openProjectSite())
   const notices = element<HTMLDialogElement>('notices')
   element('notices-close').addEventListener('click', () => notices.close())
   element('notices-open').addEventListener('click', () => {

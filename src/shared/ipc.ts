@@ -36,6 +36,7 @@ export const CHANNELS = {
   stopSensors: 'sensors:stop',
   sensorsLost: 'sensors:lost',
   openDriverSite: 'sensors:open-driver-site',
+  openProjectSite: 'app:open-project-site',
   getAutoStart: 'app:get-auto-start',
   setAutoStart: 'app:set-auto-start',
   loadNotices: 'app:notices'
@@ -108,6 +109,8 @@ export interface RigoramaApi {
   onSensorsLost(listener: () => void): void
   /** PawnIOの公式サイトを、いつものブラウザーで開く。 */
   openDriverSite(): Promise<void>
+  /** Rigoramaのページを、いつものブラウザーで開く。 */
+  openProjectSite(): Promise<void>
   /** Windowsと一緒に始まるか。Windowsの設定でオフにされていれば、false。 */
   getAutoStart(): Promise<boolean>
   /** 変えた後の、実際の状態を返す。 */

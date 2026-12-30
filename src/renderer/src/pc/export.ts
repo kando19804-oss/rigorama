@@ -1,6 +1,7 @@
 import type { CaseConfig } from '../../../shared/pc'
 import { rgba } from '../color'
 import {
+  drawCredit,
   drawHeading,
   EXPORT_FONT,
   EXPORT_HEIGHT,
@@ -60,6 +61,7 @@ export class PcExport implements ExportScene {
     view.draw(pc, 1, false)
     drawHeading(canvas, PC_TITLE, powerText(pc), this.sample ? '　架空のデータです' : '')
     this.drawReadouts(canvas.getContext('2d')!, pc)
+    drawCredit(canvas)
   }
 
   private drawReadouts(g: CanvasRenderingContext2D, pc: PcModel): void {

@@ -1,5 +1,6 @@
 import type { Rgb } from './color'
 import {
+  drawCredit,
   drawHeading,
   EXPORT_HEIGHT,
   EXPORT_RATIO,
@@ -71,5 +72,6 @@ export class HomeExport implements ExportScene {
     view.draw(time, true)
     const rest = this.state.sample ? 'を検出　架空のデータです' : 'を検出'
     drawHeading(canvas, HOME_TITLE, `${view.foundCount(time)}台`, rest)
+    drawCredit(canvas)
   }
 }

@@ -41,6 +41,7 @@ const dataFolder = join(app.getAppPath(), 'data')
 const readData = (file: string): Promise<string> => readFile(join(dataFolder, file), 'utf8')
 
 const DRIVER_SITE = 'https://pawnio.eu/'
+const PROJECT_SITE = 'https://github.com/kando19804-oss/rigorama'
 
 /** 窓を出さずに、アイコンだけで始める印。Windowsと一緒に始まるときに付く。 */
 const HIDDEN = '--hidden'
@@ -216,6 +217,7 @@ function registerHandlers(): void {
   ipcMain.handle(CHANNELS.stopSensors, () => sensors.stop())
   ipcMain.handle(CHANNELS.loadNotices, () => readData('third-party-notices.txt'))
   ipcMain.handle(CHANNELS.openDriverSite, () => shell.openExternal(DRIVER_SITE))
+  ipcMain.handle(CHANNELS.openProjectSite, () => shell.openExternal(PROJECT_SITE))
   ipcMain.handle(CHANNELS.saveExport, (event, format: unknown, data: unknown) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     const choose = (known: ExportFormat, fileName: string): Promise<string | null> =>

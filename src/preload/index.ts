@@ -44,6 +44,7 @@ const api: RigoramaApi = {
     ipcRenderer.on(CHANNELS.sensorsLost, () => listener())
   },
   openDriverSite: () => ipcRenderer.invoke(CHANNELS.openDriverSite),
+  openProjectSite: () => ipcRenderer.invoke(CHANNELS.openProjectSite),
   getAutoStart: () => ipcRenderer.invoke(CHANNELS.getAutoStart),
   setAutoStart: (on) => ipcRenderer.invoke(CHANNELS.setAutoStart, on),
   loadNotices: () => ipcRenderer.invoke(CHANNELS.loadNotices)

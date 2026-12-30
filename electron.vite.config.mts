@@ -1,7 +1,7 @@
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 import { version } from './package.json'
-import { APP_NAME } from './src/shared/app'
+import { APP_NAME, MAKER } from './src/shared/app'
 
 // 完成版の画面は、同梱したファイル以外を読み込めず、外部にも通信できないようにする。
 // 開発中はViteの自動更新が動かなくなるため付けない。
@@ -30,7 +30,10 @@ const contentSecurityPolicy: Plugin = {
 const appInfo: Plugin = {
   name: 'rigorama-info',
   transformIndexHtml: (html) =>
-    html.replaceAll('%APP_NAME%', APP_NAME).replaceAll('%APP_VERSION%', version)
+    html
+      .replaceAll('%APP_NAME%', APP_NAME)
+      .replaceAll('%APP_VERSION%', version)
+      .replaceAll('%MAKER%', MAKER)
 }
 
 export default defineConfig({

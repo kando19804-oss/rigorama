@@ -101,11 +101,12 @@ describe('隠した状態の書き出し', () => {
   it('決まった言葉だけを書く', () => {
     const kinds = Object.values(KIND_LABELS).join('|')
     const allowed = new RegExp(
-      `^(出入口|有線|無線|インターネット|家のつながり|を検出|\\d+台|•••\\.•••\\.•\\.•••|(${kinds}) \\d+)$`
+      `^(出入口|有線|無線|インターネット|家のつながり|を検出|Rigorama|結進舎|\\d+台|•••\\.•••\\.•\\.•••|(${kinds}) \\d+)$`
     )
     const { texts } = drawHome('佐藤', '192.168.50', true)
     expect(texts.filter((t) => !allowed.test(t))).toEqual([])
     expect(texts).toContain('テレビ 1')
+    expect(texts).toEqual(expect.arrayContaining(['Rigorama', '結進舎']))
   })
 
   it('隠さなければ名前とIPが出る(この確かめ方が効いていることの確認)', () => {

@@ -451,6 +451,26 @@ footer {
   white-space: nowrap;
 }
 
+/* 録画や写真で広まっても、何のアプリかが分かるように、文字を消した後も残す */
+#tank-mark {
+  position: absolute;
+  right: 20px;
+  bottom: 14px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--dim);
+  opacity: 0.75;
+  pointer-events: none;
+  text-shadow: 0 1px 6px var(--bg);
+}
+
+#tank-mark b {
+  margin-right: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
 /* 街の、狭い窓で下に出すときの高さは、city/screen.tsと合わせる */
 #city-detail,
 #tank-detail {
@@ -1327,6 +1347,16 @@ legend {
     bottom: 16px;
     width: auto;
     max-height: 38vh;
+  }
+
+  /* 下の案内の文に重ならないように、その上に出す */
+  #tank-mark {
+    right: 16px;
+    bottom: 42px;
+  }
+
+  #tank-detail:not([hidden]) ~ #tank-mark {
+    visibility: hidden;
   }
 
   #menu {
