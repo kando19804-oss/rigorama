@@ -32,9 +32,9 @@
   "license": "MIT",
   "repository": "github:kando19804-oss/rigorama",
   "overrides": {
-    "tar": "8.1.6",
-    "minimatch@^9.0.3": "11.0.13",
-    "minimatch@^10.2.5": "11.0.13",
+    "tar": "8.2.3",
+    "minimatch@^9.0.3": "11.0.31",
+    "minimatch@^10.2.5": "11.0.31",
     "semver@~7.7.3": "7.8.6"
   }
 }
