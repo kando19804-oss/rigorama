@@ -10,14 +10,33 @@ export interface PcMargins {
   right: number
 }
 
-/** 模型と、その周りの風が収まる幅(拡大率1に対して)。 */
-const FULL_WIDTH = 5.5
+/** 模型の大きさと、初めの向き。角度はラジアン。 */
+export interface PcPose {
+  /** 模型と、その周りの風などが収まる幅と高さ(拡大率1に対して)。 */
+  width: number
+  height: number
+  /** 空いている高さのうち、模型の原点を置く位置(0〜1)。 */
+  middle: number
+  /** 揺れの中心と、揺れを止めたときの、左右の向き。 */
+  yaw: number
+  stillYaw: number
+  /** 左右の揺れの幅。 */
+  sway: number
+  pitch: number
+  minPitch: number
+  maxPitch: number
+}
 
-const DEFAULT_PITCH = 0.3
+/** ケースに入ったPC。 */
+const CASE_POSE: PcPose = {
+  ...{ width: 5.5, height: 6.1, middle: 0.5 },
+  ...{ yaw: 0.5, stillYaw: 0.55, sway: 0.28 },
+  ...{ pitch: 0.3, minPitch: 0.06, maxPitch: 1 }
+}
+
 const MAX_YAW = 1.1
 
-/** 左右の揺れの幅(ラジアン)と、速さ(ラジアン/秒)。 */
-const SWAY = 0.28
+/** 左右に揺れる速さ(ラジアン/秒)。 */
 const SWAY_SPEED = 0.28
 /** 本人が向きを決めてから、また揺れ始めるまでの時間(秒)。 */
 const SWAY_WAIT = 3
@@ -36,17 +55,22 @@ export class PcCamera {
   left = 0
   private margins: PcMargins = { top: 0, bottom: 0, right: 0 }
   private baseScale = 1
-  private shownYaw = 0.55
+  private shownYaw: number
   /** 本人が動かした向き。まだならnull。 */
   private chosenYaw: number | null = null
   /** 向きを決めてからの時間(秒)。 */
   private idle = 0
   private time = 0
-  private pitch = DEFAULT_PITCH
+  private pitch: number
   private zoom = 1
   private cosYaw = 1
   private sinPitch = 0
   private cosPitch = 1
+
+  constructor(private readonly pose: PcPose = CASE_POSE) {
+    this.shownYaw = pose.stillYaw
+    this.pitch = pose.pitch
+  }
 
   get yaw(): number {
     const { chosenYaw } = this
@@ -54,10 +78,11 @@ export class PcCamera {
     const swaying = this.idle - SWAY_WAIT
     if (swaying <= 0) return chosenYaw
     // 端まで動かしてあっても、行き過ぎないように中心を内側に寄せ、今の向きから続ける
-    const center = clamp(chosenYaw, SWAY - MAX_YAW, MAX_YAW - SWAY)
-    const start = Math.asin(clamp((chosenYaw - center) / SWAY, -1, 1))
+    const { sway } = this.pose
+    const center = clamp(chosenYaw, sway - MAX_YAW, MAX_YAW - sway)
+    const start = Math.asin(clamp((chosenYaw - center) / sway, -1, 1))
     const moved = swaying < SWAY_EASE ? swaying ** 2 / (2 * SWAY_EASE) : swaying - SWAY_EASE / 2
-    return center + Math.sin(start + moved * SWAY_SPEED) * SWAY
+    return center + Math.sin(start + moved * SWAY_SPEED) * sway
   }
 
   set yaw(value: number) {
@@ -94,9 +119,10 @@ export class PcCamera {
     const { top, bottom, right } = this.margins
     const available = height - top - bottom
     const end = width - right
-    this.baseScale = Math.min((end - left) / FULL_WIDTH, available / 6.1)
-    this.centerX = Math.min((left + width) / 2, end - (this.baseScale * FULL_WIDTH) / 2)
-    this.centerY = top + available / 2
+    const { pose } = this
+    this.baseScale = Math.min((end - left) / pose.width, available / pose.height)
+    this.centerX = Math.min((left + width) / 2, end - (this.baseScale * pose.width) / 2)
+    this.centerY = top + available * pose.middle
   }
 
   /** showは画面の見え具合(0〜1)。入るときに、奥から大きくなってくる。 */
@@ -105,7 +131,8 @@ export class PcCamera {
     const passed = time - this.time
     this.time = time
     if (passed > 0 && passed < 1) this.idle += passed
-    this.shownYaw = still ? 0.55 : 0.5 + Math.sin(time * SWAY_SPEED) * SWAY
+    const { pose } = this
+    this.shownYaw = still ? pose.stillYaw : pose.yaw + Math.sin(time * SWAY_SPEED) * pose.sway
     const yaw = this.yaw
     this.sinYaw = Math.sin(yaw)
     this.cosYaw = Math.cos(yaw)
@@ -128,12 +155,12 @@ export class PcCamera {
   }
 
   tiltBy(delta: number): void {
-    this.pitch = clamp(this.pitch + delta, 0.06, 1)
+    this.pitch = clamp(this.pitch + delta, this.pose.minPitch, this.pose.maxPitch)
   }
 
   /** 今の瞬間の写し。画面が揺れ続けても変わらない。 */
   snapshot(): PcCamera {
-    const copy = new PcCamera()
+    const copy = new PcCamera(this.pose)
     copy.copyAngle(this)
     return copy
   }

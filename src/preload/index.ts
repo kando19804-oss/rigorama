@@ -1,7 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { CHANNELS, type RigoramaApi } from '../shared/ipc'
+import { platformOf } from '../shared/platform'
 
 const api: RigoramaApi = {
+  platform: platformOf(process.platform),
   loadSample: () => ipcRenderer.invoke(CHANNELS.loadSample),
   hasConsent: () => ipcRenderer.invoke(CHANNELS.hasConsent),
   giveConsent: () => ipcRenderer.invoke(CHANNELS.giveConsent),

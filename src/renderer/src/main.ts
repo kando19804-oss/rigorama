@@ -11,7 +11,7 @@ import { ExportDialog } from './export-dialog'
 import { HOME_TITLE } from './export-home'
 import { HomeScreen } from './home-screen'
 import { SideMenu } from './menu'
-import { PC_TITLE } from './pc/export'
+import { fitPage, words } from './os'
 import { PcScreen } from './pc/screen'
 import { Sonar } from './sonar'
 import { AppsScreen } from './tank/screen'
@@ -38,6 +38,7 @@ const page = document.body.classList
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 async function start(): Promise<void> {
+  fitPage(document)
   const [sample, config, savedView, wallState] = await Promise.all([
     api.loadSample(),
     api.loadCase(),
@@ -111,10 +112,10 @@ async function start(): Promise<void> {
     const inside = transition.target === 'pc'
     page.toggle('in-pc', inside)
     const over = city.isOpen ? CITY_TITLE : apps.isOpen ? apps.title : null
-    element('title').textContent = over ?? (inside ? PC_TITLE : HOME_TITLE)
+    element('title').textContent = over ?? (inside ? words.insideTitle : HOME_TITLE)
   }
   const moveLabel = (): string => {
-    if (transition.target === 'home' || city.isOpen || apps.isOpen) return `${PC_TITLE}へ`
+    if (transition.target === 'home' || city.isOpen || apps.isOpen) return `${words.insideTitle}へ`
     return home.hasDiagram ? `${HOME_TITLE}へ` : 'ネットワークを調べる'
   }
   const transition = new Transition(

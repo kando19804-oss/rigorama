@@ -1,7 +1,7 @@
 import type { CityBuilding, CityUpdate } from '../../../shared/city'
 import type { MarkedVolume } from '../../../shared/disk'
 import type { RigoramaApi } from '../../../shared/ipc'
-import { formatBytes } from '../bytes'
+import { formatStorage } from '../bytes'
 import { create, element, watchSize } from '../dom'
 import { clamp } from '../color'
 import { PointerControl } from '../pointer'
@@ -303,8 +303,8 @@ export class CityScreen {
     const { drive, state } = model
     const finished = state === 'done' && model.settledAt !== null
     element('city-size').textContent = finished
-      ? `使用 ${formatBytes(drive.used)}`
-      : formatBytes(Math.floor(model.size))
+      ? `使用 ${formatStorage(drive.used)}`
+      : formatStorage(Math.floor(model.size))
     element('city-files').textContent = `ファイル ${count(model.files)} 個`
     this.counter.classList.toggle('settled', finished)
 
@@ -313,7 +313,7 @@ export class CityScreen {
     const notes = {
       scanning: `${drive.name} を調べています`,
       done: finished
-        ? `${drive.name} ${formatBytes(drive.total)} のうち。${formatBytes(missing)} は、読めなかった分など`
+        ? `${drive.name} ${formatStorage(drive.total)} のうち。${formatStorage(missing)} は、読めなかった分など`
         : `${drive.name} を調べています`,
       stopped: `${drive.name} 途中でやめました。ここまでに数えた分だけを出しています`,
       lost: `${drive.name} が見つからなくなりました。ここまでに数えた分だけを出しています`,
@@ -333,7 +333,7 @@ export class CityScreen {
 
   /** 左のメニューの、ビルの種類の一覧。大きい順に、容量の合計を添える。 */
   private showGenres({ towers }: CityModel): void {
-    const totals = genreTotals(towers).map(({ genre, size }) => [genre, formatBytes(size)] as const)
+    const totals = genreTotals(towers).map(({ genre, size }) => [genre, formatStorage(size)] as const)
     const key = totals.join()
     if (key === this.shownGenres) return
     this.shownGenres = key
@@ -371,7 +371,7 @@ export class CityScreen {
     element('city-facts').replaceChildren(
       create('h2', '', name),
       create('p', '', `${model.drive.name} › ${this.names.block(block.block)}`),
-      create('p', 'amount', locked ? '不明' : formatBytes(b.size)),
+      create('p', 'amount', locked ? '不明' : formatStorage(b.size)),
       ...(locked || b.kind === 'file' || (b.size && !b.files) ? [] : [create('p', '', `ファイル ${count(b.files)} 個`)]),
       ...(note ? [create('p', '', note)] : []),
       ...(b.genre ? [genreNote(b.genre)] : []),
@@ -383,7 +383,7 @@ export class CityScreen {
           'div',
           'volume',
           create('b', '', item.name),
-          create('span', '', formatBytes(item.size)),
+          create('span', '', formatStorage(item.size)),
           create('i', '', bar)
         )
       })

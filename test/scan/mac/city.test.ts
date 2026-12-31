@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { MAC_CITY, otherVolumes } from '../../../src/main/mac/city'
+import { otherVolumes } from '../../../src/main/mac/city'
 import { NO_GENRES, type Place } from '../../../src/shared/city-genre'
+import { MAC_CITY } from '../../../src/shared/city-mac'
 import { CityTally, type Folder } from '../../../src/shared/city-tally'
 
 /** 上から順に並べたフォルダーの、いちばん下の場所。 */

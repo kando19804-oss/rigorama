@@ -219,7 +219,7 @@
           <li>
             同じネットワークの機器に、pingなどを送ります。会社や学校などで使うときは、先に情報管理部門に連絡してください。
           </li>
-          <li>調べるのは、このPCが直接つながっている範囲だけです。</li>
+          <li id="start-range">調べるのは、このPCが直接つながっている範囲だけです。</li>
           <li>見つかった機器の情報を、外部に送信することはありません。</li>
         </ul>
       </div>
@@ -228,6 +228,19 @@
         <button id="start-scan" class="primary"></button>
         <button id="start-sample" hidden>見本を見る</button>
         <button id="start-close">閉じる</button>
+      </div>
+    </dialog>
+
+    <dialog id="alone" aria-labelledby="alone-title">
+      <h2 id="alone-title">機器が見つかりませんでした</h2>
+      <p>macOSが、ネットワークの機器を探すことを止めているかもしれません。</p>
+      <ul>
+        <li id="alone-permission"></li>
+        <li>オンになっているときは、Wi-FiやLANケーブルを確かめてください。</li>
+      </ul>
+      <div class="actions">
+        <button id="alone-again" class="primary">もう一度調べる</button>
+        <button id="alone-close">閉じる</button>
       </div>
     </dialog>
 
@@ -260,8 +273,8 @@
 
     <dialog id="case" aria-labelledby="case-title">
       <h2 id="case-title">自分のPCに合わせる</h2>
-      <h3>ケースの中</h3>
-      <div class="fields">
+      <h3 id="case-figure">ケースの中</h3>
+      <div id="case-fields" class="fields">
         <label for="case-cooler">CPUの冷却</label>
         <select id="case-cooler">
           <option value="aio">水冷(ラジエーターは上)</option>
@@ -303,7 +316,7 @@
           <option value="4">4枚</option>
         </select>
       </div>
-      <ul>
+      <ul id="case-notes">
         <li>風の流れと、ケースのファンの回り方は演出です。測定値ではありません。</li>
         <li>温度が取れない部品の色は、使用率に合わせて変わります。</li>
         <li>
@@ -313,7 +326,7 @@
       <h3>起動</h3>
       <label class="check">
         <input id="auto-start" type="checkbox" aria-describedby="auto-start-note" />
-        Windowsと一緒に始める
+        <span id="auto-start-name">Windowsと一緒に始める</span>
       </label>
       <p id="auto-start-note">窓は出さず、画面右下のアイコンだけで始めます。</p>
       <p id="case-status" role="status"></p>

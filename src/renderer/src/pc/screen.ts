@@ -5,14 +5,15 @@ import { CaseDialog } from '../case-dialog'
 import type { Rgb } from '../color'
 import { element, watchSize } from '../dom'
 import type { ExportScene } from '../export'
+import { onMac } from '../os'
 import { PointerControl } from '../pointer'
 import { DiskPanel } from './disk-panel'
 import type { PcMargins } from './camera'
 import { PcExport } from './export'
+import { openFigure, type Figure } from './figure'
 import { LivePc, powerText, SAMPLE_MODES, SamplePc, type PcModel } from './model'
 import { readoutNodes } from './readout'
 import { SensorSwitch } from './sensor-switch'
-import { PcView } from './view'
 
 /** 数字を書き換える間隔(秒)。毎コマ変えると、かえって読みにくい。 */
 const TEXT_INTERVAL = 0.13
@@ -26,7 +27,7 @@ const WIDE_MARGINS: PcMargins = { top: 84, bottom: 149, right: 310 }
 /** 自分のPCの中の画面。 */
 export class PcScreen {
   private readonly canvas = element<HTMLCanvasElement>('pc-scene')
-  private readonly view: PcView
+  private readonly view: Figure
   private readonly pointer: PointerControl
   private readonly live = new LivePc()
   private readonly samplePc = new SamplePc()
@@ -40,21 +41,23 @@ export class PcScreen {
 
   constructor(
     api: RigoramaApi,
-    config: CaseConfig,
+    /** ケースの中の構成。 */
+    private config: CaseConfig,
     /** ディスクの欄で、「ディスクの街を見る」が押された。 */
     onVisit: (volume: MarkedVolume, asleep: boolean) => void,
     /** 模型の画面を押した。押して選べるものは、ここにはない。 */
     onBlank: () => void
   ) {
-    this.view = new PcView(this.canvas, config)
+    this.view = openFigure(this.canvas, config)
     this.pointer = new PointerControl(this.canvas, this.view.camera, onBlank)
     this.applyPump()
     const caseDialog = new CaseDialog(api, (next) => {
-      this.view.config = next
+      this.config = next
+      this.view.setConfig(next)
       this.applyPump()
     })
     element('case-open').addEventListener('click', () => {
-      caseDialog.open(this.view.config, this.live.ports)
+      caseDialog.open(this.config, this.live.ports)
     })
     for (const mode of SAMPLE_MODES) {
       element(`mode-${mode}`).addEventListener('click', () => {
@@ -92,13 +95,12 @@ export class PcScreen {
     this.disks.setSample(sample)
     element('pc-sample').hidden = !sample
     element('pc-sample-menu').hidden = !sample
-    this.sensors.setVisible(!sample)
+    this.sensors.setVisible(!sample && !onMac) // Macでは、許可なしで、いつも読める
   }
 
   /** プレビューで確かめたとおりに書き出せるように、開いた瞬間の値を渡す。 */
   exportScene(): ExportScene {
-    const { camera, config } = this.view
-    return new PcExport(this.pc.snapshot(), camera.snapshot(), config, this.sample)
+    return new PcExport(this.pc.snapshot(), this.view.camera.snapshot(), this.config, this.sample)
   }
 
   /**
@@ -126,7 +128,7 @@ export class PcScreen {
 
   /** 空冷にしている間は、選んである端子もファンとして数える。 */
   private applyPump(): void {
-    const { cooler, pump } = this.view.config
+    const { cooler, pump } = this.config
     this.live.choosePump(cooler === 'air' ? null : (pump?.id ?? null))
     this.textAge = Infinity
   }

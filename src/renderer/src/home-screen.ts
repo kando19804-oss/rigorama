@@ -1,6 +1,7 @@
 import type { RigoramaApi, TargetSummary } from '../../shared/ipc'
 import type { Network } from '../../shared/network'
 import { networkKey, type SavedNetwork } from '../../shared/saved'
+import { AloneDialog } from './alone-dialog'
 import type { Rgb } from './color'
 import { renderDetails } from './details'
 import { DeviceDrag } from './device-drag'
@@ -8,6 +9,7 @@ import { create, element, watchSize } from './dom'
 import { editHint, EditPanel } from './edit-panel'
 import type { ExportScene } from './export'
 import { HomeExport } from './export-home'
+import { onMac, words } from './os'
 import { PointerControl, type Grab } from './pointer'
 import { RingWatch } from './ring-watch'
 import { SceneModel } from './scene/model'
@@ -59,6 +61,7 @@ export class HomeScreen {
   private readonly pointer: PointerControl
   private readonly editPanel: EditPanel
   private readonly dialog: StartDialog
+  private readonly alone: AloneDialog
   private shown: Shown
   private scanning = false
   /** 「ネットワークを調べる」が押されてから、スキャンか開始画面が始まるまでの間か。 */
@@ -93,6 +96,10 @@ export class HomeScreen {
       (target, choices) => void this.scan(target, choices),
       () => this.startSample()
     )
+    this.alone = new AloneDialog(() => {
+      const target = this.shown.session?.target
+      if (target) void this.scan(target)
+    })
     api.onScanUpdate((found) => {
       if (this.scanning) this.shown.session?.progress(found)
     })
@@ -244,6 +251,8 @@ export class HomeScreen {
       this.hooks.onShowHome()
       const { devices, warnings } = await this.api.startScan(target.id)
       session.finish(devices)
+      // macOSの許可がないと、失敗にはならず、何も見つからない
+      if (onMac && devices.every((device) => device.isSelf)) this.alone.open()
       this.shown.warnings.push(...warnings)
       void this.countNetworks()
     } catch (error) {
@@ -358,7 +367,7 @@ export class HomeScreen {
 
   private hint(): string {
     const { session, warnings } = this.shown
-    const lines = ['光の輪が出ている自分のPCをタップすると、中へ入れます']
+    const lines = [`光の輪が出ている${words.own}をタップすると、中へ入れます`]
     if (session) lines.push('点線は推測、実線は確定した接続です')
     return [...lines, ...warnings].join('　')
   }

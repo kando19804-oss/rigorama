@@ -1,43 +1,16 @@
 import type { CityUpdate } from '../../../shared/city'
-import { NO_GENRES, oneGenre, type Genre } from '../../../shared/city-genre'
+import { NO_GENRES, oneGenre, WINDOWS_CITY, type Genre } from '../../../shared/city-genre'
+import { MAC_CITY } from '../../../shared/city-mac'
 import { CityTally, type Folder } from '../../../shared/city-tally'
+import { onMac } from '../os'
+import { MAC_DRIVES } from './sample-mac'
+import { block, holding, items, locked, type Item, type SampleDrive } from './sample-parts'
 
 /** 見本の、架空のドライブの中身。大きさの偏りは、実際のドライブに似せてある。 */
 
-const GB = 2 ** 30
+const GB = onMac ? 1e9 : 2 ** 30
 
-interface Item {
-  name: string
-  gb: number
-  /** 1GBあたりのファイルの数。 */
-  density: number
-  genre: Genre | null
-  children: Item[]
-}
-
-interface Block {
-  name: string
-  /** 小さいものも含めた、1つ下のフォルダーの数。 */
-  folders: number
-  /** ドライブ直下のファイル。 */
-  root?: boolean
-  locked?: boolean
-  items: Item[]
-}
-
-/** 「名前 容量」を読点で区切ったもの。1つだけ種類が違えば、「名前 容量|種類」と書く。 */
-const items = (density: number, text: string, all: Genre | null = null): Item[] =>
-  text.split('、').map((entry) => {
-    const [body, own] = entry.split('|') as [string, Genre?]
-    const at = body.lastIndexOf(' ')
-    const [name, gb] = [body.slice(0, at), Number(body.slice(at + 1))]
-    return { name, gb, density, genre: own ?? all, children: [] }
-  })
-const holding = (name: string, ...children: Item[]): Item => ({ name, gb: 0, density: 0, genre: null, children })
-const block = (name: string, folders: number, ...all: Item[]): Block => ({ name, folders, items: all })
-const locked = (name: string): Block => ({ name, folders: 0, locked: true, items: [] })
-
-const DRIVES: Record<string, { seconds: number; blocks: Block[] }> = {
+const WINDOWS_DRIVES: Record<string, SampleDrive> = {
   'C:': {
     seconds: 14,
     blocks: [
@@ -156,6 +129,8 @@ const DRIVES: Record<string, { seconds: number; blocks: Block[] }> = {
   }
 }
 
+const DRIVES = onMac ? MAC_DRIVES : WINDOWS_DRIVES
+
 const INNER_NAMES = ['data', 'media', 'cache', 'assets', 'logs']
 const INNER_SHARES = [0.52, 0.21, 0.12, 0.06, 0.03]
 const REPORT_INTERVAL = 0.15
@@ -189,10 +164,14 @@ export class SampleWalk {
     used: number,
     private readonly run: number
   ) {
-    const { seconds, blocks } = DRIVES[drive] ?? DRIVES['C:']!
+    const { seconds, blocks } = DRIVES[drive] ?? Object.values(DRIVES)[0]!
     this.seconds = seconds
-    this.tally = new CityTally(used)
+    this.tally = new CityTally(used, onMac ? MAC_CITY : WINDOWS_CITY)
     for (const b of blocks) {
+      if (b.sized) {
+        this.tally.addSizedBlock(b.name, b.sized * GB)
+        continue
+      }
       if (b.root) {
         this.tally.addRootBlock()
         for (const i of b.items) this.tally.addRootFile(i.name, i.gb * GB, 0, i.genre)

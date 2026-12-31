@@ -11,6 +11,7 @@ import {
 } from '../../../shared/processes'
 import type { WallSettings } from '../../../shared/wallpaper'
 import { formatBytes } from '../bytes'
+import { words } from '../os'
 import { create, element, refresh, watchSize } from '../dom'
 import { WAITING } from '../pc/model'
 import { openPlace } from '../places'
@@ -42,7 +43,7 @@ const KIND_LABELS: Record<Creature, string> = {
   small: 'ブラウザー',
   big: 'ゲーム',
   fish: 'そのほかのアプリ',
-  shrimp: 'Windowsの裏方や、常駐するもの'
+  shrimp: `${words.backstage}や、常駐するもの`
 }
 const FAILED = 'プロセスを読めませんでした'
 
@@ -421,7 +422,7 @@ export class AppsScreen {
   private showText(): void {
     const waiting = !this.failed && this.receivedAt === -Infinity
     const count = (this.model?.count ?? 0).toLocaleString('ja-JP')
-    element('tank-note').textContent = this.failed ? FAILED : waiting ? WAITING : '動いているプロセス '
+    element('tank-note').textContent = this.failed ? FAILED : waiting ? WAITING : words.running
     element('tank-count').textContent = this.failed || waiting ? '' : `${count}個`
   }
 

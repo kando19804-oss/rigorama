@@ -1,19 +1,12 @@
 import type { CaseConfig } from '../../../shared/pc'
 import { clamp, mix, rgba, type Rgb } from '../color'
-import { PcCamera, type PcMargins } from './camera'
+import { DARK, FigureBrush, FONT, OFF, WHITE, type Point, type Vec3 } from './brush'
 import { heatColor, ICE } from './heat'
 import type { PcModel } from './model'
 
-type Vec3 = readonly [x: number, y: number, z: number]
-type Point = readonly [x: number, y: number]
 /** 円盤の軸。x=左右、y=上下、z=手前と奥。 */
 type Axis = 'x' | 'y' | 'z'
 
-const WHITE: Rgb = [225, 245, 246]
-const DARK: Rgb = [7, 24, 30]
-/** 値が取れない部分の、消灯した色。 */
-const OFF: Rgb = [86, 112, 118]
-const FONT = '"IBM Plex Sans JP",sans-serif'
 const TAU = 6.2832
 
 /** ファンの数ごとの取り付け位置。 */
@@ -50,25 +43,12 @@ const AIR: readonly AirLine[] = Array.from({ length: 150 }, (_, i) => ({
 }))
 
 /** ケースの中が見える、PCの模型。 */
-export class PcView {
-  readonly camera = new PcCamera()
-  private readonly g: CanvasRenderingContext2D
-  private readonly glows = new Map<string, HTMLCanvasElement>()
-
+export class PcView extends FigureBrush {
   constructor(
-    private readonly canvas: HTMLCanvasElement,
+    canvas: HTMLCanvasElement,
     public config: CaseConfig
   ) {
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('Canvas 2Dを使えない')
-    this.g = context
-  }
-
-  resize(width: number, height: number, ratio: number, margins: PcMargins): void {
-    this.canvas.width = width * ratio
-    this.canvas.height = height * ratio
-    this.g.setTransform(ratio, 0, 0, ratio, 0, 0)
-    this.camera.resize(width, height, margins)
+    super(canvas)
   }
 
   private get radiatorInFront(): boolean {
@@ -110,16 +90,6 @@ export class PcView {
     else drawRear()
     this.drawGlass()
     this.drawLabels()
-  }
-
-  private drawBackground(color: Rgb, hot: number): void {
-    const { g } = this
-    const { centerX: x, centerY: y, width, height } = this.camera
-    const gradient = g.createRadialGradient(x, y, 0, x, y, Math.max(width, height) * 0.65)
-    gradient.addColorStop(0, rgba(mix([16, 49, 58], color, hot * 0.2), 1))
-    gradient.addColorStop(1, '#07151a')
-    g.fillStyle = gradient
-    g.fillRect(0, 0, width, height)
   }
 
   private drawRearFans(pc: PcModel, warm: Rgb): void {
@@ -390,26 +360,6 @@ export class PcView {
     this.label('電源', [-1.2, -2, 1.06], -20, 38)
   }
 
-  private label(text: string, at: Vec3, dx: number, dy: number): void {
-    const { g, camera } = this
-    const [px, py] = camera.project(...at)
-    g.font = `600 13px ${FONT}`
-    const width = g.measureText(text).width
-    const x = clamp(px + dx, camera.left + 8, camera.width - width - 16)
-    const y = py + dy
-    g.strokeStyle = 'rgba(225,245,246,.55)'
-    g.lineWidth = 1
-    g.beginPath()
-    g.moveTo(px, py)
-    g.lineTo(x + width / 2 + 4, y)
-    g.stroke()
-    g.fillStyle = 'rgba(5,17,21,.82)'
-    g.fillRect(x, y - 11, width + 8, 22)
-    g.fillStyle = '#eefaf9'
-    g.textAlign = 'left'
-    g.fillText(text, x + 4, y + 5)
-  }
-
   /** ケースの奥や手前の、正方形の面。 */
   private panel(z: number, fill: string, stroke: string, width: number): void {
     const { camera } = this
@@ -420,18 +370,6 @@ export class PcView {
       camera.project(-2.2, 2.2, z)
     ]
     this.face(corners, fill, stroke, width)
-  }
-
-  private trace(path: readonly Vec3[], activity: number, color: Rgb, time: number, still: boolean): void {
-    this.line(path, rgba(color, 0.28), 1.5)
-    if (still) return
-    const count = Math.ceil(activity * 4)
-    for (let j = 0; j < count; j++) {
-      const u = ((time * (0.5 + activity) + j / count) % 1) * (path.length - 1)
-      const i = Math.floor(u)
-      const [x, y, z] = mix(path[i]!, path[i + 1]!, u - i)
-      this.glow(x, y, z, 0.12, color, 1)
-    }
   }
 
   private fan(center: Vec3, axis: Axis, radius: number, angle: number, color: Rgb, light: number): void {
@@ -455,27 +393,6 @@ export class PcView {
     this.face(this.ring(center, axis, radius * 0.27), rgba(mix(DARK, color, 0.45), 1), rgba(color, 0.9))
   }
 
-  /** 直方体。見えている横の面と、上と手前だけを描く。 */
-  private box(
-    x0: number,
-    x1: number,
-    y0: number,
-    y1: number,
-    z0: number,
-    z1: number,
-    color: Rgb,
-    brightness: number,
-    edge: number
-  ): void {
-    const P = this.camera.project.bind(this.camera)
-    const fill = (n: number): string => rgba(mix(DARK, color, brightness * n), 1)
-    const stroke = rgba(color, edge)
-    const x = this.camera.sinYaw > 0 ? x1 : x0
-    this.face([P(x, y0, z0), P(x, y1, z0), P(x, y1, z1), P(x, y0, z1)], fill(0.55), stroke)
-    this.face([P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], fill(1.35), stroke)
-    this.face([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], fill(0.9), stroke)
-  }
-
   private onCircle([x, y, z]: Vec3, axis: Axis, angle: number, radius: number): Point {
     const u = Math.cos(angle) * radius
     const v = Math.sin(angle) * radius
@@ -491,63 +408,6 @@ export class PcView {
     )
   }
 
-  private trackPath(points: readonly Point[], close: boolean): void {
-    const { g } = this
-    g.beginPath()
-    points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
-    if (close) g.closePath()
-  }
-
-  private face(points: readonly Point[], fill: string, stroke?: string, width = 1): void {
-    const { g } = this
-    this.trackPath(points, true)
-    g.fillStyle = fill
-    g.fill()
-    if (!stroke) return
-    g.strokeStyle = stroke
-    g.lineWidth = width
-    g.stroke()
-  }
-
-  private line(path: readonly Vec3[], color: string, width: number): void {
-    this.stroke(path.map((p) => this.camera.project(...p)), color, width)
-  }
-
-  private stroke(points: readonly Point[], color: string, width: number): void {
-    const { g } = this
-    this.trackPath(points, false)
-    g.strokeStyle = color
-    g.lineWidth = width
-    g.stroke()
-  }
-
-  private glow(x: number, y: number, z: number, radius: number, color: Rgb, alpha: number): void {
-    const { g, camera } = this
-    const [px, py] = camera.project(x, y, z)
-    const r = radius * camera.scale
-    g.globalAlpha = clamp(alpha)
-    g.drawImage(this.glowImage(color), px - r, py - r, r * 2, r * 2)
-    g.globalAlpha = 1
-  }
-
-  /** 色が少しずつ変わり続けるので、近い色をまとめて、画像を作りすぎないようにする。 */
-  private glowImage(color: Rgb): HTMLCanvasElement {
-    const rounded = color.map((v) => Math.round(v / 12) * 12)
-    const key = rounded.join()
-    const cached = this.glows.get(key)
-    if (cached) return cached
-    const image = document.createElement('canvas')
-    image.width = image.height = 64
-    const g = image.getContext('2d')!
-    const gradient = g.createRadialGradient(32, 32, 0, 32, 32, 32)
-    gradient.addColorStop(0, rgba(rounded, 0.9))
-    gradient.addColorStop(0.35, rgba(rounded, 0.35))
-    gradient.addColorStop(1, rgba(rounded, 0))
-    g.fillStyle = gradient
-    g.fillRect(0, 0, 64, 64)
-    this.glows.set(key, image)
-    return image
-  }
 }
 
 /** ラジエーターの明るさ。CPUが熱いほど明るい。 */

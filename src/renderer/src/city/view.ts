@@ -1,5 +1,5 @@
 import type { CityBuilding } from '../../../shared/city'
-import { formatBytes } from '../bytes'
+import { formatStorage } from '../bytes'
 import { clamp, lighten, mix, rgba, type Rgb } from '../color'
 import { Camera, NARROW_WIDTH, type Margins, type Projected } from '../scene/camera'
 import { easeOut } from '../scene/geometry'
@@ -194,7 +194,7 @@ export class CityView {
       // 空きが減るほど、街が島の端に迫る。書く場所がなくなったら、数字は書かない
       const shore = ISLAND_HALF - edge
       if (shore > 0.42) {
-        const text = `空き ${formatBytes(total - used)}`
+        const text = `空き ${formatStorage(total - used)}`
         const area = { x: 0, z: 0, width: model.side, depth: model.side }
         const alpha = still ? 0.5 : 0.5 * easeOut((model.time - 1) / 0.8)
         this.writeOnGround(text, area, shore * 0.5 + 0.15, Math.min(0.5, shore * 0.55), rgba(CYAN, alpha))
@@ -605,4 +605,4 @@ const groundColor = (b: PlacedBlock): Rgb => (b.block.locked ? FENCE : blockColo
 
 /** 容量。読めないフォルダーは、0ではなく「不明」と書く。 */
 export const sizeText = ({ kind, size }: CityBuilding): string =>
-  kind === 'locked' ? '容量は不明' : formatBytes(size)
+  kind === 'locked' ? '容量は不明' : formatStorage(size)

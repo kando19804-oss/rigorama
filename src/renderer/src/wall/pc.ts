@@ -1,9 +1,9 @@
 import type { PcMetrics } from '../../../shared/pc'
 import type { WallScene } from '../../../shared/wallpaper'
 import { element, refresh, watchSize } from '../dom'
+import { openFigure, type Figure } from '../pc/figure'
 import { LivePc } from '../pc/model'
 import { readoutNodes } from '../pc/readout'
-import { PcView } from '../pc/view'
 import { pcMargins } from './fit'
 
 /** 数字を書き換える間隔(秒)。 */
@@ -12,14 +12,14 @@ const TEXT_INTERVAL = 0.5
 /** 壁紙の、PCの中身。 */
 export class WallPc {
   private readonly live = new LivePc()
-  private readonly view: PcView
+  private readonly view: Figure
   private readonly checkRatio: () => void
   private size: [width: number, height: number, ratio: number] = [1, 1, 1]
   private textAge = Infinity
 
   constructor(private scene: WallScene) {
     const canvas = element<HTMLCanvasElement>('pc-scene')
-    this.view = new PcView(canvas, scene.config)
+    this.view = openFigure(canvas, scene.config)
     this.checkRatio = watchSize(canvas, (...size) => {
       this.size = size
       this.fit()
@@ -30,7 +30,7 @@ export class WallPc {
   update(scene: WallScene): void {
     this.scene = scene
     const { config } = scene
-    this.view.config = config
+    this.view.setConfig(config)
     this.live.choosePump(config.cooler === 'air' ? null : (config.pump?.id ?? null))
     this.textAge = Infinity
     this.fit()

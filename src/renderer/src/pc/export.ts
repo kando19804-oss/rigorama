@@ -10,11 +10,11 @@ import {
   FRAME_RATE,
   type ExportScene
 } from '../export'
+import { words } from '../os'
 import type { PcCamera, PcMargins } from './camera'
+import { openFigure, type Figure } from './figure'
 import { powerText, readouts, type PcModel } from './model'
-import { PcView } from './view'
 
-export const PC_TITLE = 'PCの中身'
 /** 数字を並べる幅。 */
 const READOUT_WIDTH = 760
 /** ディスクの欄は写さないので、右は空けない。 */
@@ -33,7 +33,7 @@ export class PcExport implements ExportScene {
 
   get text(): string {
     const values = readouts(this.pc).flatMap((r) => [r.label, r.unit, r.note, r.extra?.text ?? ''])
-    return `${PC_TITLE}GPUの消費電力W　架空のデータですSSD電源°—.0123456789${values.join('')}`
+    return `${words.insideTitle}GPUの消費電力W　架空のデータですSSD電源電池°—.0123456789${values.join('')}`
   }
 
   drawStill(canvas: HTMLCanvasElement): void {
@@ -50,16 +50,16 @@ export class PcExport implements ExportScene {
     }
   }
 
-  private createView(canvas: HTMLCanvasElement): PcView {
-    const view = new PcView(canvas, this.config)
+  private createView(canvas: HTMLCanvasElement): Figure {
+    const view = openFigure(canvas, this.config)
     view.resize(EXPORT_WIDTH, EXPORT_HEIGHT, EXPORT_RATIO, MARGINS)
     view.camera.copyAngle(this.camera)
     return view
   }
 
-  private drawFrame(canvas: HTMLCanvasElement, view: PcView, pc: PcModel): void {
+  private drawFrame(canvas: HTMLCanvasElement, view: Figure, pc: PcModel): void {
     view.draw(pc, 1, false)
-    drawHeading(canvas, PC_TITLE, powerText(pc), this.sample ? '　架空のデータです' : '')
+    drawHeading(canvas, words.insideTitle, powerText(pc), this.sample ? '　架空のデータです' : '')
     this.drawReadouts(canvas.getContext('2d')!, pc)
     drawCredit(canvas)
   }

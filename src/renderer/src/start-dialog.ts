@@ -1,6 +1,7 @@
 import type { RigoramaApi, TargetSummary } from '../../shared/ipc'
 import { CONSENT_NOTICE } from '../../shared/scan-result'
 import { create, element } from './dom'
+import { words } from './os'
 
 interface OpenOptions {
   /** 失敗の理由など、いちばん上に出す文。 */
@@ -117,7 +118,7 @@ function targetOption(t: TargetSummary, checked: boolean, masked: boolean): HTML
   const details = [
     masked ? '' : t.range,
     t.gateway ? 'インターネットにつながるネットワーク' : 'ルーターなし(仮想ネットワークなど)',
-    t.narrowed ? '範囲が広いため、このPCに近い254台分だけを調べます' : ''
+    t.narrowed ? `範囲が広いため、${words.self}に近い254台分だけを調べます` : ''
   ]
   return create(
     'label',

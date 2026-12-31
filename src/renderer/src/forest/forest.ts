@@ -1,3 +1,4 @@
+import { words } from '../os'
 import type { Habitat } from '../tank/habitat'
 import type { TankNames } from '../tank/names'
 import { ForestModel } from './model'
@@ -9,8 +10,7 @@ export function openForest(canvas: HTMLCanvasElement, names: TankNames, isWall =
   const space = new ForestSpace()
   return {
     title: 'プロセスの森',
-    label:
-      '動いているアプリを、光る木として見せる夜の森。メモリが多いほど高く、CPUを使うほど明るい。PCが静かだと、鹿が出てくる',
+    label: `動いているアプリを、光る木として見せる夜の森。メモリが多いほど高く、CPUを使うほど明るい。${words.whole}が静かだと、鹿が出てくる`,
     guide: '木を押すと、何のアプリかが分かります',
     icons: {
       small: 'M6 18v-6M14 18v-6M6 13a3.6 3.6 0 1 1 .1 0M14 13a3.6 3.6 0 1 1 .1 0M10 8a3.4 3.4 0 1 1 .1 0',

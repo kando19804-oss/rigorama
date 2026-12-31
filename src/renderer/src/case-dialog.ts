@@ -8,6 +8,7 @@ import {
   type PumpChoice
 } from '../../shared/pc'
 import { create, element } from './dom'
+import { words } from './os'
 import { pumpOptions } from './pc/pump'
 
 /** ケースの中の構成と、始め方を選ぶ画面。選ぶとすぐに反映し、保存する。 */
@@ -77,7 +78,7 @@ export class CaseDialog {
       console.error(error)
     }
     this.autoStart.checked = actual
-    this.status.textContent = actual === wanted ? '' : '「Windowsと一緒に始める」を変えられませんでした。'
+    this.status.textContent = actual === wanted ? '' : words.autoStartFailed
   }
 
   private show(config: CaseConfig): void {

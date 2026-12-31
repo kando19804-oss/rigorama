@@ -1,6 +1,7 @@
 import { APP_NAME } from '../../../shared/app'
 import type { ProcessStatus } from '../../../shared/processes'
 import { formatBytes } from '../bytes'
+import { words } from '../os'
 import { BUSY_CPU, type App } from './creature'
 
 /** 要注意の種類。数字から確実に言えることだけにし、怪しいかどうかは言わない。 */
@@ -194,8 +195,8 @@ export function adviceFor({ kind, app }: Worry): string {
   }
   if (kind === 'memory') {
     return isBack
-      ? '増え続けると、PC全体が遅くなります。PCを再起動すると、減ることがあります。'
-      : '増え続けると、PC全体が遅くなります。保存してから、開き直すと減ることがあります。'
+      ? `増え続けると、${words.whole}全体が遅くなります。${words.whole}を再起動すると、減ることがあります。`
+      : `増え続けると、${words.whole}全体が遅くなります。保存してから、開き直すと減ることがあります。`
   }
   return isBack
     ? '更新や検査の途中なら、しばらくすると収まります。'

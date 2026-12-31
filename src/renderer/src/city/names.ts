@@ -1,9 +1,10 @@
 import type { CityBlock, CityBuilding } from '../../../shared/city'
 import { REST_NAME, ROOT_BLOCK_NAME } from '../../../shared/city-tally'
 import { NameMask } from '../name-mask'
+import { onMac } from '../os'
 
-/** どのPCにもある名前。 */
-const COMMON_NAMES = [
+/** どのWindowsにもある名前。 */
+const WINDOWS_NAMES = [
   // ドライブのいちばん上
   ...['Program Files', 'Program Files (x86)', 'ProgramData', 'Users', 'Windows', 'Windows.old'],
   ...['PerfLogs', 'Recovery', 'System Volume Information', '$Recycle.Bin', '$WinREAgent', 'inetpub'],
@@ -15,14 +16,24 @@ const COMMON_NAMES = [
   // アプリと、使う人のフォルダー
   ...['Common Files', 'Microsoft', 'Package Cache', 'Packages', 'Windows Defender', 'WindowsApps'],
   ...['AppData', 'Local', 'LocalLow', 'Roaming', 'Default', 'Public', 'OneDrive'],
-  ...['Contacts', 'Desktop', 'Documents', 'Downloads', 'Favorites', 'Music', 'Pictures', 'Videos'],
-  ...[REST_NAME, ROOT_BLOCK_NAME]
+  ...['Contacts', 'Desktop', 'Documents', 'Downloads', 'Favorites', 'Music', 'Pictures', 'Videos']
+]
+
+/** どのMacにもある名前。 */
+const MAC_NAMES = [
+  ...['macOS', 'Applications', 'Library', 'System', 'Users', 'Shared', 'Volumes', 'private', 'opt', 'usr', 'cores'],
+  ...['.DocumentRevisions-V100', '.Spotlight-V100', '.fseventsd', '.TemporaryItems', '.Trashes', '.Trash'],
+  ...['.PreviousSystemInformation', 'MobileSoftwareUpdate', 'var', 'tmp', 'etc', 'Utilities'],
+  ...['Desktop', 'Documents', 'Downloads', 'Movies', 'Music', 'Pictures', 'Public', 'Developer'],
+  ...['Application Support', 'Audio', 'Caches', 'Containers', 'Group Containers', 'Mobile Documents', 'CloudStorage'],
+  ...['Fonts', 'Frameworks', 'Logs', 'Mail', 'Messages', 'Metadata', 'Photos', 'Preferences', 'Printers', 'Updates'],
+  ...['Mail.app', 'Safari.app', 'Notes.app', 'Photos.app']
 ]
 
 /** 街に出す名前。隠している間は、「フォルダー 1」のような呼び名に変える。 */
 export class CityNames extends NameMask {
   constructor() {
-    super(COMMON_NAMES)
+    super([...(onMac ? MAC_NAMES : WINDOWS_NAMES), REST_NAME, ROOT_BLOCK_NAME])
   }
 
   block({ id, name }: CityBlock): string {

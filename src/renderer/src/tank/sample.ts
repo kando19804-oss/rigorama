@@ -1,15 +1,16 @@
 import type { MemoryUse } from '../../../shared/pc'
 import { NO_DETAIL, type Creature, type ProcessDetail, type ProcessStatus, type ProcessUpdate } from '../../../shared/processes'
+import { onMac } from '../os'
 import { between, type Random } from './dice'
 
 export const TANK_SCENES = ['idle', 'game', 'tabs', 'runaway'] as const
 export type TankScene = (typeof TANK_SCENES)[number]
 
 /** 見本のPCの、論理コアの数。 */
-const SAMPLE_CORES = 20
+const SAMPLE_CORES = onMac ? 10 : 20
 /** 見本のPCのメモリと、待機中に使っている割合。pc/model.tsの見本とそろえる。 */
-const SAMPLE_MEMORY = 64 * 1024 ** 3
-const IDLE_USE = 0.28
+const SAMPLE_MEMORY = (onMac ? 24 : 64) * 1024 ** 3
+const IDLE_USE = onMac ? 0.41 : 0.28
 /** 見本のPCに、サインインしてからの長さ(秒)と、後から始めたアプリの長さ。森では若い木に、星空では短い軌跡になる。 */
 const SIGNED_IN = 7 * 3600
 const LATER: Readonly<Record<string, number>> = {
@@ -46,7 +47,7 @@ const DEVICES = 'サンプル周辺機器'
 const MICROSOFT = 'Microsoft Corporation'
 
 /** 架空のアプリ。種類と数の割合は、ふつうのPCに合わせてある。 */
-const APPS: readonly SampleApp[] = [
+const OWN_APPS: readonly SampleApp[] = [
   app('webfox', 'small', 17, 150, 'Webfox ブラウザー', 'サンプルブラウザー社'),
   app('codepad', 'fish', 13, 170, 'Codepad', SOFT),
   app('webpanel', 'fish', 12, 45, 'Web表示の部品', 'サンプルブラウザー社'),
@@ -62,7 +63,10 @@ const APPS: readonly SampleApp[] = [
   app('capturekit', 'fish', 2, 190, '録画と配信', 'サンプル映像'),
   app('modelroom', 'fish', 1, 1300, '3Dの作図', 'サンプル工房'),
   app('wallpaint', 'fish', 1, 240, '動く壁紙', 'サンプル工房'),
-  app('clipstack', 'fish', 1, 38, 'クリップボードの履歴'),
+  app('clipstack', 'fish', 1, 38, 'クリップボードの履歴')
+]
+const WINDOWS_APPS: readonly SampleApp[] = [
+  ...OWN_APPS,
   ...trayTools(57),
   { ...app('svchost', 'shrimp', 94, 14, 'Windows サービスのホスト プロセス', MICROSOFT), services: ['Windows Update', 'Windows Audio', 'DHCP Client', 'DNS Client', 'Windows Event Log'] },
   app('RuntimeBroker', 'shrimp', 30, 9, 'Runtime Broker', MICROSOFT),
@@ -74,6 +78,25 @@ const APPS: readonly SampleApp[] = [
   { ...app('guardhost', 'shrimp', 1, 370, 'サンプルセキュリティ 本体', 'サンプルセキュリティ社'), services: ['サンプルセキュリティの保護サービス'] },
   ...backstage(96)
 ]
+const APPLE = 'Apple Inc.'
+/** macOSでは、アプリの中のものが1つにまとまり、小さな常駐ソフトは少ない。 */
+const MAC_APPS: readonly SampleApp[] = [
+  ...OWN_APPS.map((a) => ({ ...a, count: 1, memory: (a.count * a.memory) / 2 })),
+  ...trayTools(12).map((a) => ({ ...a, count: 1 })),
+  app('com.apple.WebKit.WebContent', 'shrimp', 9, 70),
+  app('WindowServer', 'shrimp', 1, 140),
+  app('Finder', 'shrimp', 1, 120, undefined, APPLE),
+  app('Dock', 'shrimp', 1, 60, undefined, APPLE),
+  app('Spotlight', 'shrimp', 1, 70, undefined, APPLE),
+  app('mds_stores', 'shrimp', 1, 60),
+  app('mdworker_shared', 'shrimp', 12, 8),
+  app('cfprefsd', 'shrimp', 3, 6),
+  app('distnoted', 'shrimp', 4, 5),
+  app('launchd', 'shrimp', 2, 18),
+  app('coreaudiod', 'shrimp', 1, 22),
+  ...backstage(96).map((a) => ({ ...a, name: `${a.name}d` }))
+]
+const APPS = onMac ? MAC_APPS : WINDOWS_APPS
 const GAME = app('starharbor', 'big', 1, 900, 'スターハーバー', GAMES)
 const GAME_REPORT = app('starharbor-report', 'fish', 1, 18, '不具合の報告', GAMES)
 const ALL = new Map([...APPS, GAME, GAME_REPORT].map((a) => [a.name, a]))
@@ -118,6 +141,8 @@ export class SampleProcesses {
   private time = 0
   private last = 0
   private hasPlayed = false
+  /** ブラウザーに足したメモリ。場面を替えると戻す。 */
+  private grown = 0
   /** アプリのほかに、Windows本体などが使っているメモリ。 */
   private readonly rest: number
 
@@ -139,6 +164,9 @@ export class SampleProcesses {
   setScene(scene: TankScene): void {
     this.scene = scene
     this.running = this.running.filter((p) => !this.extras.includes(p))
+    const browser = this.running.find((p) => p.status.name === 'webfox')
+    if (browser) browser.status.memory -= this.grown
+    this.grown = 0
     this.extras = []
     this.queue = []
     const later = (seconds: number, a: SampleApp, memory: number, eager: number): void =>
@@ -178,6 +206,10 @@ export class SampleProcesses {
     this.time++
     while (this.queue[0] && this.queue[0].at <= this.time) {
       const { app: a, memory, eager } = this.queue.shift()!
+      if (onMac && a.name === 'webfox') {
+        this.grow(memory, eager)
+        continue
+      }
       const extra = this.start(a, memory)
       extra.eager = eager
       this.running.push(extra)
@@ -194,11 +226,20 @@ export class SampleProcesses {
     return this.running.map(({ status }) => ({ ...status }))
   }
 
+  /** Macでは、ブラウザーの中のものが増えても、1匹のまま大きくなる。 */
+  private grow(memory: number, eager: number): void {
+    const browser = this.running.find((p) => p.status.name === 'webfox')
+    if (!browser) return
+    browser.status.memory += memory * 2 ** 20
+    browser.eager = Math.max(browser.eager, this.time - browser.startedAt + eager)
+    this.grown += memory * 2 ** 20
+  }
+
   private usage(p: Running): number {
     const { random } = this
     const { name } = p.status
     if (name === GAME.name) return between(random, 560, 720)
-    if (name === 'dwm') return between(random, 5, 14)
+    if (name === 'dwm' || name === 'WindowServer') return between(random, 5, 14)
     if (this.time - p.startedAt < p.eager) return between(random, 20, 75)
     return p.habit && random() < 0.75 ? p.habit * between(random, 0.4, 1.6) : 0
   }

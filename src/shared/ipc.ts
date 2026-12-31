@@ -2,6 +2,7 @@ import type { CityStart, CityUpdate } from './city'
 import type { MarkedDisk } from './disk'
 import type { Network } from './network'
 import type { CaseConfig, PcMetrics } from './pc'
+import type { Platform } from './platform'
 import type { AppPlace, ProcessDetail, ProcessUpdate } from './processes'
 import type { SavedNetwork } from './saved'
 import type { ScannedDevice, ScanResult } from './scan-result'
@@ -71,6 +72,7 @@ export interface TargetSummary {
 
 /** レンダラーから使える機能のすべて。window.rigorama として公開する。 */
 export interface RigoramaApi {
+  readonly platform: Platform
   loadSample(): Promise<Network>
   hasConsent(): Promise<boolean>
   giveConsent(): Promise<void>
@@ -138,6 +140,7 @@ export interface RigoramaApi {
 
 /** 壁紙用の窓から使える機能のすべて。window.rigorama として公開する。受け取るだけで、本体には何も頼めない。 */
 export interface WallApi {
+  readonly platform: Platform
   /** 映すものを受け取る。これを呼ぶと、値も届き始める。 */
   onScene(listener: (scene: WallScene) => void): void
   onPcMetrics(listener: (metrics: PcMetrics) => void): void

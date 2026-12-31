@@ -1,5 +1,6 @@
 import { UNAVAILABLE, type FanPort, type PcMetrics } from '../../../shared/pc'
 import { clamp, type Rgb } from '../color'
+import { onMac } from '../os'
 import { heatColor, heatLevel, ICE } from './heat'
 import { PumpWatch, roundSpeed, speedText } from './pump'
 
@@ -54,11 +55,17 @@ export abstract class PcModel {
   }
 
   get cpuLevel(): number | null {
-    return heatLevel(this.values.cpuTemperature, this.values.cpu)
+    return onMac ? this.chipLevel : heatLevel(this.values.cpuTemperature, this.values.cpu)
   }
 
   get gpuLevel(): number | null {
-    return heatLevel(this.values.gpuTemperature, this.values.gpu)
+    return onMac ? this.chipLevel : heatLevel(this.values.gpuTemperature, this.values.gpu)
+  }
+
+  /** MacのCPUとGPUは、1つのチップに入っているので、同じ熱さになる。 */
+  private get chipLevel(): number | null {
+    const { cpuTemperature, cpu, gpu } = this.values
+    return heatLevel(cpuTemperature, cpu === null && gpu === null ? null : Math.max(cpu ?? 0, gpu ?? 0))
   }
 
   get hottest(): number {
@@ -209,11 +216,20 @@ interface SampleValues {
   power: number
 }
 
-const MODES: Record<SampleMode, SampleValues> = {
+const CASE_MODES: Record<SampleMode, SampleValues> = {
   idle: { cpu: 4, gpu: 3, memory: 28, disk: 3, cpuTemperature: 36, gpuTemperature: 34, power: 62 },
   game: { cpu: 48, gpu: 97, memory: 58, disk: 18, cpuTemperature: 66, gpuTemperature: 78, power: 432 },
   render: { cpu: 100, gpu: 35, memory: 76, disk: 60, cpuTemperature: 88, gpuTemperature: 55, power: 318 }
 }
+
+/** チップの温度だけを使う。ほかの温度と消費電力は、画面には出さない。 */
+const LAPTOP_MODES: Record<SampleMode, SampleValues> = {
+  idle: { cpu: 5, gpu: 4, memory: 41, disk: 2, cpuTemperature: 34, gpuTemperature: 34, power: 0 },
+  game: { cpu: 46, gpu: 88, memory: 68, disk: 18, cpuTemperature: 74, gpuTemperature: 74, power: 0 },
+  render: { cpu: 98, gpu: 64, memory: 83, disk: 34, cpuTemperature: 91, gpuTemperature: 91, power: 0 }
+}
+const MODES = onMac ? LAPTOP_MODES : CASE_MODES
+const SAMPLE_MEMORY = onMac ? 24 : 64
 
 /** 値の細かい揺れ。[項目, 揺れの幅, 揺れ始めの位置] */
 const JITTER: readonly [key: keyof SampleValues, amount: number, phase: number][] = [
@@ -241,8 +257,9 @@ export class SamplePc extends PcModel {
 
   get values(): PcValues {
     const { cpu, gpu, memory, disk, cpuTemperature, gpuTemperature, power } = this.state
-    const live = { cores: null, memoryTotalGb: 64, gpuFan: null, gpuPower: null, pump: null, fans: null }
-    return { cpu, gpu, memory, disk, cpuTemperature, gpuTemperature, power, ...live }
+    const live = { cores: null, memoryTotalGb: SAMPLE_MEMORY, gpuFan: null, gpuPower: null, pump: null, fans: null }
+    const usage = { cpu, gpu, memory, disk, cpuTemperature }
+    return { ...usage, gpuTemperature: onMac ? null : gpuTemperature, power: onMac ? null : power, ...live }
   }
 
   get gpuFanAngle(): number {
@@ -340,10 +357,14 @@ export function readouts(pc: PcModel, measuredOnly = false): Readout[] {
     ratio: value ?? 0,
     color: level === null ? ICE : heatColor(level)
   })
-  const temperature = (t: number | null): string =>
-    t === null ? `温度: ${UNAVAILABLE}` : `${Math.round(t)}℃`
+  const temperature = (t: number | null): string => {
+    if (onMac) return t === null ? `チップの温度: ${UNAVAILABLE}` : `チップの温度 ${Math.round(t)}℃`
+    return t === null ? `温度: ${UNAVAILABLE}` : `${Math.round(t)}℃`
+  }
+  // 1つのチップの温度を、2つの棒の両方に付けると、別々に測ったように見える
+  const levels = onMac ? [heatLevel(null, v.cpu), heatLevel(null, v.gpu)] : [pc.cpuLevel, pc.gpuLevel]
   const gpuNote = [
-    temperature(v.gpuTemperature),
+    onMac ? 'CPUと同じチップ' : temperature(v.gpuTemperature),
     v.gpuFan === null ? '' : `ファン ${Math.round(v.gpuFan)}%`
   ]
   const memory = usage('メモリ', v.memory, null, '')
@@ -353,7 +374,7 @@ export function readouts(pc: PcModel, measuredOnly = false): Readout[] {
     memory.note = `${Math.round(v.memoryTotalGb)}GB中`
   }
   const isUnmeasured = measuredOnly && v.cpuTemperature === null
-  const cpu = usage('CPU', v.cpu, pc.cpuLevel, isUnmeasured ? '' : temperature(v.cpuTemperature))
+  const cpu = usage('CPU', v.cpu, levels[0]!, isUnmeasured ? '' : temperature(v.cpuTemperature))
   if (v.pump !== null) {
     // 止まるとCPUを冷やせなくなるので、目立たせる
     const alert = v.pump === 0
@@ -361,7 +382,7 @@ export function readouts(pc: PcModel, measuredOnly = false): Readout[] {
   }
   const items = [
     cpu,
-    usage('GPU', v.gpu, pc.gpuLevel, gpuNote.filter(Boolean).join('　')),
+    usage('GPU', v.gpu, levels[1]!, gpuNote.filter(Boolean).join('　')),
     memory,
     usage('ディスク', v.disk, null, '読み書きの忙しさ') // 右の欄の、容量と間違えないように
   ]

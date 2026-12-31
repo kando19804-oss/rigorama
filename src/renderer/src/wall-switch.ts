@@ -1,8 +1,8 @@
 import type { RigoramaApi } from '../../shared/ipc'
 import { showsApps, type WallKind, type WallSettings, type WallState } from '../../shared/wallpaper'
 import { element } from './dom'
+import { words } from './os'
 
-const UNSUPPORTED = 'Windows 11の24H2から使えます'
 const SHOWN = 'デスクトップに表示中'
 const ON_BATTERY = '電源をつなぐと表示します'
 
@@ -72,7 +72,7 @@ export class WallSwitch {
       button.setAttribute('aria-pressed', String(isOn))
       const note = button.nextElementSibling as HTMLElement
       note.hidden = state.supported && !isOn
-      note.textContent = !state.supported ? UNSUPPORTED : state.onBattery ? ON_BATTERY : SHOWN
+      note.textContent = !state.supported ? words.wallUnsupported : state.onBattery ? ON_BATTERY : SHOWN
     }
     this.onState(state)
     this.tellFailure()

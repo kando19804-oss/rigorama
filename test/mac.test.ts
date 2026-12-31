@@ -1,0 +1,180 @@
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// 画面の部品は、読み込まれたときに、どのOSかを決める。ほかのimportより先に、Macにしておく
+vi.hoisted(() => void Object.assign(globalThis, { rigorama: { platform: 'mac' } }))
+
+import { formatBytes, formatStorage } from '../src/renderer/src/bytes'
+import { CityNames } from '../src/renderer/src/city/names'
+import { SampleWalk } from '../src/renderer/src/city/sample'
+import { heatColor } from '../src/renderer/src/pc/heat'
+import { LaptopView } from '../src/renderer/src/pc/laptop'
+import { LivePc, powerText, readouts, SamplePc, SAMPLE_MODES } from '../src/renderer/src/pc/model'
+import { TankNames } from '../src/renderer/src/tank/names'
+import { SampleProcesses } from '../src/renderer/src/tank/sample'
+import type { CityUpdate } from '../src/shared/city'
+import type { PcMetrics } from '../src/shared/pc'
+import { MAC_PAGE, wordingFor } from '../src/shared/wording'
+
+const metrics = (more: Partial<PcMetrics> = {}): PcMetrics => ({
+  ...{ cpu: 20, cores: [20], memory: { used: 12 * 2 ** 30, total: 24 * 2 ** 30 }, disk: 5, gpu: 60, cpuTemperature: 48 },
+  ...{ gpuTemperature: null, gpuFan: null, gpuPower: null, fans: null },
+  ...more
+})
+const live = (more: Partial<PcMetrics> = {}): LivePc => {
+  const pc = new LivePc()
+  pc.receive(metrics(more))
+  pc.settle()
+  return pc
+}
+
+describe('OSで変わる文', () => {
+  const html = readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8')
+
+  it('書き換える所が、すべて画面にある', () => {
+    const places = [...Object.keys(MAC_PAGE.labels), ...Object.keys(MAC_PAGE.texts), ...Object.keys(MAC_PAGE.lists), ...MAC_PAGE.hidden]
+    for (const place of places) expect(html, place).toContain(`id="${place.slice(1)}"`)
+  })
+
+  it('Macの文にWindowsの言葉が、Windowsの文にMacの言葉が混ざらない', () => {
+    const page = JSON.stringify([MAC_PAGE.labels, MAC_PAGE.texts, MAC_PAGE.lists, MAC_PAGE.permission])
+    expect(JSON.stringify(wordingFor('mac')) + page).not.toMatch(/Windows|PC|画面右下|右クリック/)
+    expect(JSON.stringify(wordingFor('windows'))).not.toMatch(/Mac|macOS|メニューバー/)
+  })
+
+  it('Windowsの文は、画面に最初から書いてあるものと同じ', () => {
+    expect(html).toContain(`<span id="auto-start-name">${wordingFor('windows').autoStart}</span>`)
+  })
+})
+
+describe('容量の書き方', () => {
+  it('ディスクはFinderと同じ1000倍ごと、メモリは1024倍ごと', () => {
+    expect(formatStorage(994_610_155_520)).toBe('994 GB')
+    expect(formatStorage(2_000_000_000_000)).toBe('2.00 TB')
+    expect(formatBytes(994_610_155_520)).toBe('926 GB')
+  })
+})
+
+describe('Macの値', () => {
+  it('温度はチップのものとして出し、GPUの温度とは書かない', () => {
+    expect(readouts(live()).map((r) => r.note)).toEqual(['チップの温度 48℃', 'CPUと同じチップ', '24GB中', '読み書きの忙しさ'])
+    expect(readouts(live({ cpuTemperature: null }))[0]!.note).toBe('チップの温度: 取得できません')
+    expect(readouts(live({ cpuTemperature: null }), true)[0]!.note).toBe('') // 壁紙では書かない
+    expect(powerText(live())).toBe('')
+  })
+
+  it('模型の色は、温度が読めればチップの温度、読めなければ忙しいほうの使用率で決める', () => {
+    expect(live().color).toEqual(heatColor(48))
+    expect([live().cpuLevel, live().gpuLevel]).toEqual([48, 48])
+    expect(live({ cpuTemperature: null }).cpuLevel).toBeCloseTo(30 + 60 * 0.55)
+    expect(live({ cpuTemperature: null, cpu: null, gpu: null }).cpuLevel).toBeNull()
+  })
+
+  it('見本にも、読めない値は出さない', () => {
+    const pc = new SamplePc()
+    pc.setMode('render')
+    pc.settle()
+    expect(pc.values).toMatchObject({ gpuTemperature: null, power: null, memoryTotalGb: 24 })
+    expect(pc.values.cpuTemperature).toBeGreaterThan(85)
+  })
+})
+
+describe('ノート型の模型', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** 書いた文字と、線を引いた範囲。 */
+  function draw(pc: LivePc | SamplePc, still = false, yaw?: number) {
+    const texts: string[] = []
+    const points: [number, number][] = []
+    const g = new Proxy({ globalAlpha: 1 } as Record<string, unknown>, {
+      get: (target, key: string) => {
+        if (key in target) return target[key]
+        if (key === 'measureText') return () => ({ width: 40 })
+        if (key.startsWith('create')) return () => ({ addColorStop() {} })
+        if (key === 'fillText') return (text: string) => texts.push(text)
+        if (key === 'moveTo' || key === 'lineTo') return (x: number, y: number) => points.push([x, y])
+        return () => {}
+      }
+    })
+    const canvas = { getContext: () => g } as unknown as HTMLCanvasElement
+    vi.stubGlobal('document', { createElement: () => canvas })
+    const view = new LaptopView(canvas)
+    view.resize(1280, 800, 1, { top: 84, bottom: 149, right: 310 })
+    view.camera.setLeft(208)
+    if (yaw !== undefined) view.camera.yaw = yaw
+    view.draw(pc, 1, still)
+    return { texts, points }
+  }
+
+  it('チップの上に温度を書き、読めなければ、CPUの使用率にする', () => {
+    expect(draw(live()).texts[0]).toBe('48°')
+    expect(draw(live({ cpuTemperature: null })).texts[0]).toBe('20%')
+    expect(draw(live({ cpuTemperature: null, cpu: null })).texts[0]).toBe('—')
+  })
+
+  it('最初の値を待つ間も、値がどれも読めなくても描ける', () => {
+    expect(draw(new LivePc()).points.length).toBeGreaterThan(500)
+    expect(draw(live({ cpu: null, gpu: null, memory: null, disk: null, cpuTemperature: null }), true).points.length).toBeGreaterThan(500)
+  })
+
+  it.each([undefined, -1.1, 0, 1.1])('メニュー、右の欄、上のボタン、下の数字に、模型が重ならない(向き%s)', (yaw) => {
+    for (const mode of SAMPLE_MODES) {
+      const pc = new SamplePc()
+      pc.setMode(mode)
+      const { points } = draw(pc, false, yaw)
+      expect(points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true)
+      expect(Math.min(...points.map(([x]) => x))).toBeGreaterThan(208)
+      expect(Math.max(...points.map(([x]) => x))).toBeLessThan(1280 - 310 + 40) // 名札の線は、少しはみ出してよい
+      expect(Math.min(...points.map(([, y]) => y))).toBeGreaterThan(44) // 右上のボタンの下の端
+      // 本人が端まで回したときだけは、手前の角が、数字の見出しに少し掛かる
+      expect(Math.max(...points.map(([, y]) => y))).toBeLessThan(800 - 149 + (yaw ? 40 : 0))
+    }
+  })
+})
+
+describe('Macの見本', () => {
+  it.each([['内蔵ディスク', 994 - 657], ['写真の控え', 2000 - 971]])('「%s」の街は、使用量のほとんどを数えて終わる', (name, gigabytes) => {
+    const used = gigabytes * 1e9
+    const walk = new SampleWalk(name, used, 1)
+    let last: CityUpdate | null = null
+    for (let i = 0; i < 40 * 60 && last?.state !== 'done'; i++) last = walk.step(1 / 60) ?? last
+    expect(last!.state).toBe('done')
+    expect(last!.size).toBeLessThan(used)
+    expect(last!.size).toBeGreaterThan(used * 0.9)
+  })
+
+  it('大きなアプリも1棟のままで、macOSは大きさだけの街区になる', () => {
+    const { blocks, buildings } = new SampleWalk('内蔵ディスク', 337e9, 1).step(0, true)!
+    expect(blocks[0]!.name).toBe('macOS')
+    expect(buildings.find((b) => b.name === 'macOS')).toMatchObject({ files: 0, size: 26e9 })
+    expect(buildings.some((b) => b.name === 'Dev Tools.app')).toBe(true)
+  })
+
+  it('アプリは1匹ずつで、ブラウザーをたくさん開いても、1匹のまま大きくなる。場面を戻すと元に戻る', () => {
+    const sample = new SampleProcesses()
+    const browser = () => sample.next().processes!.filter((p) => p.name === 'webfox')
+    const [usual] = browser()
+    sample.setScene('tabs')
+    for (let i = 0; i < 8; i++) sample.next()
+    const many = browser()
+    expect(many).toHaveLength(1)
+    expect(many[0]!.memory).toBeGreaterThan(usual!.memory + 42 * 60 * 2 ** 20)
+    sample.setScene('idle')
+    expect(browser()[0]!.memory).toBeCloseTo(usual!.memory, -3)
+  })
+
+  it('Windowsの名前は出てこない', () => {
+    const names = new SampleProcesses().next().processes!.map((p) => p.name).join()
+    expect(names).not.toMatch(/svchost|dwm|explorer|conhost/)
+  })
+})
+
+describe('名前を隠す', () => {
+  it('macOSの裏方と、どのMacにもあるフォルダーだけを残す', () => {
+    const tank = new TankNames()
+    const city = new CityNames()
+    tank.masked = city.masked = true
+    expect([tank.hides('WindowServer'), tank.hides('Codepad')]).toEqual([false, true])
+    expect([city.hides('Applications'), city.hides('旅の記録')]).toEqual([false, true])
+  })
+})

@@ -9,8 +9,9 @@ import {
   type MarkedVolume
 } from '../../../shared/disk'
 import { UNAVAILABLE } from '../../../shared/pc'
-import { formatBytes } from '../bytes'
+import { formatStorage } from '../bytes'
 import { create, element } from '../dom'
+import { onMac } from '../os'
 import { WAITING } from './model'
 
 /** 色が見分けにくくても分かるように、印の形も変える。 */
@@ -57,15 +58,16 @@ const disk = (overrides: Partial<MarkedDisk>): MarkedDisk => ({
   volumes: [],
   ...overrides
 })
+const GB = onMac ? 1000 ** 3 : 1024 ** 3
 const volume = (drive: string, freeGb: number, totalGb: number): MarkedVolume => ({
   id: `見本 ${drive}`,
   drive,
-  free: freeGb * 1024 ** 3,
-  total: totalGb * 1024 ** 3
+  free: freeGb * GB,
+  total: totalGb * GB
 })
 
 /** 見本の、架空のディスク。 */
-const SAMPLE_DISKS: readonly MarkedDisk[] = [
+const WINDOWS_DISKS: readonly MarkedDisk[] = [
   disk({
     model: 'サンプルSSD 1TB',
     kind: 'SSD',
@@ -85,6 +87,12 @@ const SAMPLE_DISKS: readonly MarkedDisk[] = [
     volumes: [volume('F:', 905, 1862)]
   })
 ]
+
+const MAC_DISKS: readonly MarkedDisk[] = [
+  disk({ model: 'サンプル内蔵SSD 1TB', kind: 'SSD', health: 'no-warning', volumes: [volume('内蔵ディスク', 657, 994)] }),
+  disk({ model: 'サンプルUSBディスク 2TB', usb: true, health: 'unknown', volumes: [volume('写真の控え', 971, 2000)] })
+]
+const SAMPLE_DISKS = onMac ? MAC_DISKS : WINDOWS_DISKS
 
 /** PCの画面の右にある、ディスクの欄。 */
 export class DiskPanel {
@@ -168,7 +176,7 @@ export class DiskPanel {
       'div',
       'volume',
       create('b', '', v.drive),
-      create('span', '', `空き ${formatBytes(v.free)} / ${formatBytes(v.total)}`),
+      create('span', '', `空き ${formatStorage(v.free)} / ${formatStorage(v.total)}`),
       create('i', '', bar),
       visit
     )

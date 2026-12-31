@@ -21,6 +21,7 @@ import { APP_PLACES, type ProcessUpdate } from '../shared/processes'
 import { bool, oneOf, record } from '../shared/validate'
 import { DEFAULT_VIEW, parseViewSettings } from '../shared/view'
 import { DEFAULT_WALL, parseWallSettings, showsApps } from '../shared/wallpaper'
+import { wordingFor } from '../shared/wording'
 import type { WalkReport } from './city/worker'
 import { CityService, type LaunchWalk } from './city-service'
 import { Consent } from './consent'
@@ -258,7 +259,7 @@ async function tellResident(): Promise<void> {
   showNotification(
     {
       title: `${APP_NAME}は動き続けています`,
-      body: 'ディスクに異常があれば知らせます。終わらせるには、画面右下のアイコンを右クリックして「終了」を選びます。'
+      body: wordingFor(system.platform).resident
     },
     () => remember(false) // 次に閉じたときに、もう一度試す
   )
