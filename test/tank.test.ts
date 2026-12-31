@@ -791,7 +791,7 @@ describe('見本', () => {
   })
 
   it('森では、後から始めたゲームが30秒ほどで育つ', () => {
-    const sample = new SampleProcesses(dice())
+    const sample = new SampleProcesses(dice(), true)
     const first = sample.next()
     expect(first.signedIn).toBeGreaterThan(3600)
     expect(first.processes!.filter((p) => p.age! < 600).map((p) => p.name)).toEqual(['notecard', 'notecard', 'clipstack'])

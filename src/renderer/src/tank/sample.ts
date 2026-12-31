@@ -16,7 +16,7 @@ const LATER: Readonly<Record<string, number>> = {
   ...{ mailroom: 18400, 'photo-sync': 15800, tunebox: 13700, modelroom: 9400, capturekit: 4700 },
   ...{ notecard: 330, clipstack: 180 }
 }
-/** 後から始めたものは、時間を早く進める。実際と同じだと、森で育ちきるまで10分かかる。 */
+/** 森では、後から始めたものの時間を早く進める。実際と同じだと、育ちきるまで10分かかる。 */
 const HURRY = 24
 
 interface SampleApp {
@@ -121,7 +121,11 @@ export class SampleProcesses {
   /** アプリのほかに、Windows本体などが使っているメモリ。 */
   private readonly rest: number
 
-  constructor(private readonly random: Random = Math.random) {
+  /** hurriesなら、後から始めたものの、動いている長さを早く進める。 */
+  constructor(
+    private readonly random: Random = Math.random,
+    private readonly hurries = false
+  ) {
     for (const a of APPS) {
       for (let i = 0; i < a.count; i++) {
         const p = this.start(a, a.memory * between(random, 0.35, 1.65))
@@ -183,7 +187,7 @@ export class SampleProcesses {
     for (const p of this.running) {
       const { status } = p
       status.cpu = this.time === p.startedAt ? null : this.usage(p)
-      status.age = (this.time - p.startedAt) * (p.startedAt < 0 ? 1 : HURRY)
+      status.age = (this.time - p.startedAt) * (p.startedAt < 0 || !this.hurries ? 1 : HURRY)
       if (status.name === GAME.name) status.memory = Math.min(9400, GAME.memory + (this.time - p.startedAt) * 820) * 2 ** 20
       if (this.scene === 'runaway' && p === runaway) status.cpu = between(this.random, 97, 103)
     }

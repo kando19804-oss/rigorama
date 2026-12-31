@@ -221,8 +221,9 @@ export class SkyModel extends Roster<Light> {
   /** プロセスが増えて、星座が一覧や山に重なったら、はみ出した分だけ動かす。 */
   private keepInside(figure: Figure, now: boolean): void {
     const { app, dots } = figure
-    if (figure.placedFor === app.count || app.count < 2) return
-    figure.placedFor = app.count
+    // 1つ2つの増減のたびに、名前の位置を変えない
+    if (app.count <= figure.placedFor && app.count > figure.placedFor * 0.6) return
+    this.refit(figure)
     const spots = dots.slice(0, app.count).map((_, i) => this.dotAt(figure, i, figure.home))
     const { left, right, top, bottom } = this.space.clear
     const over = (values: number[], from: number, to: number): number => {
@@ -234,18 +235,20 @@ export class SkyModel extends Roster<Light> {
     if (!dx && !dy) return
     const [u, v] = this.space.toShare(x + dx, y + dy)
     figure.home = { u, v }
-    this.laidOut++
     if (now) Object.assign(figure, figure.home)
   }
 
   /** 今の星の数に、真ん中を合わせ直す。見えている場所は変えない。 */
   private refit(figure: Figure): void {
     const { scale } = this.space
-    const [x, y] = this.dotAt(figure, HEAD)
-    const frame = frameOf(figure.dots, figure.app.count)
-    const { x: hx, y: hy } = figure.dots[HEAD]!
-    const [u, v] = this.space.toShare(x - (hx - frame.x) * scale, y - (hy - frame.y) * scale)
-    Object.assign(figure, { frame, u, v, placedFor: figure.app.count })
+    const { frame: old, home, app, dots } = figure
+    const frame = frameOf(dots, app.count)
+    const moved = (from: { u: number; v: number }): { u: number; v: number } => {
+      const [x, y] = this.space.toScreen(from.u, from.v)
+      const [u, v] = this.space.toShare(x + (frame.x - old.x) * scale, y + (frame.y - old.y) * scale)
+      return { u, v }
+    }
+    Object.assign(figure, { frame, ...moved(figure), home: moved(home), placedFor: app.count })
   }
 
   private settle(figure: Figure, taken: readonly Taken[], now: boolean): void {

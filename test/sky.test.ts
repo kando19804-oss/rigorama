@@ -59,7 +59,10 @@ describe('星座の形', () => {
     const model = openSky(list(3))
     const before = [0, 1, 2].map((i) => model.dotAt(figureOf(model, 'a'), i))
     run(model, list(9), 4)
-    expect([0, 1, 2].map((i) => model.dotAt(figureOf(model, 'a'), i))).toEqual(before)
+    before.forEach(([x, y], i) => {
+      const [nx, ny] = model.dotAt(figureOf(model, 'a'), i)
+      expect(Math.hypot(nx - x, ny - y)).toBeLessThan(0.001)
+    })
     expect(figureOf(model, 'a').lit.filter((light) => light > 0.95)).toHaveLength(9)
   })
 
@@ -135,6 +138,10 @@ describe('星座の場所', () => {
       const { left, right, top, bottom } = model.space.clear
       for (const count of [6, 20]) {
         run(model, list(count), 4)
+        // 名前は、今の星の並びの、すぐ下に添える
+        const [, middle] = model.space.toScreen(figure.u, figure.v)
+        const low = Math.max(...many(count, () => process(0, '')).map((_, i) => model.dotAt(figure, i)[1]))
+        expect(middle + figure.frame.reach * model.space.scale).toBeGreaterThan(low - 1)
         for (let i = 0; i < count; i++) {
           const [x, y] = model.dotAt(figure, i)
           expect([x > left - 1, x < right + 1, y > top - 1, y < bottom + 1]).toEqual([true, true, true, true])
@@ -377,6 +384,9 @@ describe('軌跡を見せる流れ', () => {
     run(model, [list[0]!, process(9, 'new', { memory: 900 * MB })], 4)
     replay.step(0.1, true)
     expect(replay.rings.map(({ line }) => line.app.name)).toEqual(['a', 'b'])
+    run(model, many(20, (i) => ({ ...list[0]!, id: i + 1 })), 3) // 星が増えて、星座が動いても
+    replay.step(0.1, true)
+    expect(replay.rings.map(({ radius }) => radius)).toEqual(before)
     model.space.resize(1920, 1040)
     model.step(1 / 30)
     replay.step(0.1, true)

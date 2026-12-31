@@ -276,7 +276,7 @@ export class AppsScreen {
     this.choose(null)
     this.showText()
     if (this.sample) {
-      this.sampleProcesses = new SampleProcesses()
+      this.sampleProcesses = new SampleProcesses(Math.random, this.place === 'forest')
       this.sampleAge = 0
       this.receive(this.sampleProcesses.next())
       this.showScene()
