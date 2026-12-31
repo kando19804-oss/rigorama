@@ -12,7 +12,8 @@ import { registry } from './registry'
 import { parseSmartLog, readSmartLog, type LogReading } from './smart'
 
 const DISK_UTILITY = '/usr/sbin/diskutil'
-const TIMEOUT = 8000
+/** 記録を読む時間と合わせて、DiskMonitorが待つのをやめる前(10秒)に終わらせる。 */
+const TIMEOUT = 6000
 /** ハードディスクの電源の段階。4つのうち、これ以下なら回っていない。 */
 const POWER_STEPS = 4
 const STANDBY = 2
@@ -118,7 +119,10 @@ export async function readDisk(
   const isWorse = record ? severity(record.health) > severity(known?.status.health ?? null) : wasRead
   const { health, problem, life, healthAt } = await renewHealth(known, !detailed || isWorse, async () => {
     const judged = await judge(disk).catch(() => UNKNOWN_HEALTH)
-    return judged.health === 'bad' ? { ...judged, life: record?.life ?? null } : (record ?? judged)
+    if (judged.health === 'bad') return { ...judged, life: record?.life ?? null }
+    // 前に出した故障の予告は、macOSが取り下げるまで消さない。判定を読めなかっただけかもしれない
+    const isPredicted = known?.status.problem === 'predicted-failure'
+    return isPredicted && judged.health === 'unknown' ? judged : (record ?? judged)
   })
   const status: DiskStatus = {
     ...base,

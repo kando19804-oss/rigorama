@@ -17,6 +17,7 @@ function open() {
   const findChildren = kit.func('int IORegistryEntryGetChildIterator(uint32 entry, const char *plane, _Out_ uint32 *iterator)')
   const next = kit.func('uint32 IOIteratorNext(uint32 iterator)')
   const free = kit.func('int IOObjectRelease(uint32 object)')
+  const hold = kit.func('int IOObjectRetain(uint32 object)')
   const copy = kit.func('void *IORegistryEntryCreateCFProperty(uint32 entry, void *key, void *allocator, uint32 options)')
   const search = kit.func(
     'void *IORegistryEntrySearchCFProperty(uint32 entry, const char *plane, void *key, void *allocator, uint32 options)'
@@ -70,6 +71,11 @@ function open() {
       const id = [0]
       readId(entry, id)
       return Number(id[0])
+    },
+    /** 渡されたものを、読み終わった後も使えるようにする。使い終わったら、返した関数を呼ぶ。 */
+    keep(entry: Entry): () => void {
+      hold(entry)
+      return () => void free(entry)
     },
     isKind: (entry: Entry, kind: string): boolean => conforms(entry, kind) as boolean,
     /** 自分から上へ順に渡し、null以外が返ったところで終わる。 */

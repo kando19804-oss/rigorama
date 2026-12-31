@@ -1,6 +1,6 @@
 import type { TargetSummary } from '../shared/ipc'
 import type { ScannedDevice, ScanResult } from '../shared/scan-result'
-import type { ScanTarget } from './scan/interfaces'
+import { portLabel, type ScanTarget } from './scan/interfaces'
 import { formatRange } from './scan/ipv4'
 
 interface Dependencies {
@@ -13,7 +13,7 @@ interface Dependencies {
   ): Promise<ScanResult>
 }
 
-/** 別の家で同じIPになっても見分けられるように、ルーターも含める。 */
+/** つなぎ口の名前は、調べられないこともあるportNameではなく、いつも同じinterfaceNameを使う。別の家で同じIPになっても見分けられるように、ルーターも含める。 */
 const targetId = (t: ScanTarget): string =>
   [t.interfaceName, t.address, formatRange(t.subnet), t.gateway ?? '-'].join(' ')
 
@@ -26,7 +26,7 @@ export class ScanService {
   async listTargets(): Promise<TargetSummary[]> {
     return (await this.deps.findTargets()).map((t) => ({
       id: targetId(t),
-      interfaceName: t.interfaceName,
+      interfaceName: portLabel(t),
       subnet: formatRange(t.subnet),
       range: formatRange(t.range),
       narrowed: t.narrowed,

@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { FoundBy, ScannedDevice, ScanResult } from '../../shared/scan-result'
 import type { ArpEntry } from './command'
 import { arpConfirmTime, ping, readArpTable, readDefaultRoutes, readPortNames } from './commands'
-import { listTargets, type ScanTarget } from './interfaces'
+import { listTargets, portLabel, type ScanTarget } from './interfaces'
 import { formatIpv4, formatRange, hostsIn, inRange, parseIpv4, type Ipv4Range } from './ipv4'
 import type { VendorLookup } from './mac'
 import { MdnsClient } from './mdns'
@@ -30,7 +30,7 @@ export async function findTargets(): Promise<ScanTarget[]> {
   ])
   return listTargets(networkInterfaces(), routes).map((target) => ({
     ...target,
-    interfaceName: names.get(target.interfaceName) ?? target.interfaceName
+    portName: names.get(target.interfaceName)
   }))
 }
 
@@ -192,7 +192,7 @@ export async function scan(
     startedAt: startedAt.toISOString(),
     durationSeconds: elapsed(),
     network: {
-      interfaceName: target.interfaceName,
+      interfaceName: portLabel(target),
       address: target.address,
       range: formatRange(target.range),
       narrowed: target.narrowed,

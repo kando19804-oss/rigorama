@@ -8,7 +8,7 @@ import {
   type Confidence,
   type ScanResult
 } from '../../shared/scan-result'
-import type { ScanTarget } from './interfaces'
+import { portLabel, type ScanTarget } from './interfaces'
 import { formatRange } from './ipv4'
 import { createVendorLookup } from './mac'
 import { findTargets, scan } from './scan'
@@ -32,7 +32,7 @@ function pad(text: string, width: number): string {
 
 function chooseTarget(targets: ScanTarget[], choice: string | undefined): ScanTarget | null {
   if (choice === undefined) return targets.length === 1 ? targets[0]! : null
-  return targets.find((t, i) => t.interfaceName === choice || String(i + 1) === choice) ?? null
+  return targets.find((t, i) => [t.interfaceName, t.portName].includes(choice) || String(i + 1) === choice) ?? null
 }
 
 function printTable({ devices, network, durationSeconds, warnings }: ScanResult): void {
@@ -71,12 +71,12 @@ async function main(): Promise<number> {
     console.error('スキャンするネットワークを、--interface に番号か名前で指定してください')
     targets.forEach((t, i) => {
       const exit = t.gateway ? `ルーター ${t.gateway}` : 'ルーターなし'
-      console.error(`  ${i + 1}: ${t.interfaceName}  ${formatRange(t.range)}  ${exit}`)
+      console.error(`  ${i + 1}: ${portLabel(t)}  ${formatRange(t.range)}  ${exit}`)
     })
     return 2
   }
 
-  console.log(`${CONSENT_NOTICE}\n${target.interfaceName} をスキャン中...\n`)
+  console.log(`${CONSENT_NOTICE}\n${portLabel(target)} をスキャン中...\n`)
   const oui = await readFile(join(__dirname, '../../data/oui.txt'), 'utf8')
   const result = await scan(target, createVendorLookup(oui))
   printTable(result)

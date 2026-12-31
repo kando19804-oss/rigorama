@@ -6,6 +6,8 @@ import type { DefaultRoute } from './command'
 /** スキャンできるネットワーク。このPCが直接つながっているものだけ。 */
 export interface ScanTarget {
   interfaceName: string
+  /** つなぎ口の、人に分かる名前。interfaceNameで分かるOSか、調べられなければ、ない。 */
+  portName?: string
   address: string
   mac: string | null
   /** 直接つながっている範囲。 */
@@ -15,6 +17,9 @@ export interface ScanTarget {
   narrowed: boolean
   gateway: string | null
 }
+
+/** 画面に出す、つなぎ口の名前。 */
+export const portLabel = ({ portName, interfaceName }: ScanTarget): string => portName ?? interfaceName
 
 /** インターネットへの出口があるネットワークを先に並べる。 */
 export function listTargets(

@@ -46,42 +46,79 @@ function open() {
     return call
   }
 
-  return async (disk: Entry): Promise<Buffer | null> => {
+  // 抜けかけたディスクや、壊れかけたディスクでは、どの呼び出しも返事が遅いことがあるので、すべて裏で待つ
+  const start = async (disk: Entry): Promise<Ref> => {
     const plugIn: [Ref] = [null]
-    if (connect(disk, readerId, plugInId, plugIn, [0]) !== 0 || plugIn[0] === null) return null
+    return (await inBackground<number>(connect, disk, readerId, plugInId, plugIn, [0])) === 0 ? plugIn[0] : null
+  }
+  const readWith = async (plugIn: Ref): Promise<Buffer | null> => {
+    const found: [Ref] = [null]
+    const result = await inBackground<number>(callOf(plugIn, AT.query, queryCall), plugIn, callsBytes, found)
+    const reader = found[0]
+    if (result !== 0 || reader === null) return null
     try {
-      const reader: [Ref] = [null]
-      if (callOf(plugIn[0], AT.query, queryCall)(plugIn[0], callsBytes, reader) !== 0 || reader[0] === null) return null
-      try {
-        const log = Buffer.alloc(NVME_LOG)
-        // 抜けかけたディスクでは、返事が遅いことがある
-        return (await inBackground<number>(callOf(reader[0], AT.readLog, readCall), reader[0], log)) === 0 ? log : null
-      } finally {
-        callOf(reader[0], AT.release, releaseCall)(reader[0])
-      }
+      const log = Buffer.alloc(NVME_LOG)
+      return (await inBackground<number>(callOf(reader, AT.readLog, readCall), reader, log)) === 0 ? log : null
     } finally {
-      disconnect(plugIn[0])
+      await inBackground(callOf(reader, AT.release, releaseCall), reader)
+    }
+  }
+  return async (disk: Entry): Promise<Buffer | null> => {
+    const plugIn = await start(disk)
+    if (plugIn === null) return null
+    try {
+      return await readWith(plugIn)
+    } finally {
+      await inBackground(disconnect, plugIn)
     }
   }
 }
 
 let opened: ReturnType<typeof open> | null = null
 
+/** これより返事が遅ければ、記録は読めなかったことにして、macOSの判定だけを使う(ミリ秒)。 */
+const TIMEOUT = 3000
+/** まだ返事を待っている、ディスクの番号。重ねて尋ねない。 */
+const waiting = new Set<number>()
+
+/** その番号のディスクを動かしている、SMARTを読める部品。なければnull。使い終わったら、releaseを呼ぶ。 */
+function findDevice(disk: number): { device: Entry; release: () => void } | null {
+  const { each, read, climb, keep } = registry()
+  const cf = coreFoundation()
+  const found = each('IOMedia', (media) =>
+    read(media, 'BSD Name', cf.text) === `disk${disk}`
+      ? climb(media, (entry) => (read(entry, 'NVMe SMART Capable', cf.flag) ? { device: entry, release: keep(entry) } : null))
+      : null
+  )
+  return found.find((one) => one !== null) ?? null
+}
+
 /**
- * 健康の記録を読む。SSDがこの読み方に対応していなければnull。
+ * 健康の記録を読む。SSDがこの読み方に対応していないか、返事が遅ければnull。
  * USBでつないだディスクは、macOSが読み方を用意していないので、読めない。
  */
 export async function readSmartLog(disk: number): Promise<Buffer | null> {
-  const { each, read, climb } = registry()
-  const cf = coreFoundation()
-  const reading = each('IOMedia', (media): Promise<Buffer | null>[] => {
-    if (read(media, 'BSD Name', cf.text) !== `disk${disk}`) return []
-    const found = climb(media, (entry) =>
-      read(entry, 'NVMe SMART Capable', cf.flag) ? { log: (opened ??= open())(entry) } : null
-    )
-    return found ? [found.log] : []
-  }).flat()[0]
-  return reading ?? null
+  if (waiting.has(disk)) return null
+  const found = findDevice(disk)
+  if (!found) return null
+  waiting.add(disk)
+  const reading = (opened ??= open())(found.device).finally(() => {
+    waiting.delete(disk)
+    found.release()
+  })
+  return withinTime(TIMEOUT, reading)
+}
+
+/** 時間内に終わらなければ、待つのをやめてnullを返す。 */
+export async function withinTime<T>(milliseconds: number, task: Promise<T>): Promise<T | null> {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), milliseconds)))
+  try {
+    return await Promise.race([task, late])
+  } finally {
+    clearTimeout(timer)
+    task.catch(() => {}) // 待つのをやめた後の失敗は、もう使わない
+  }
 }
 
 export interface LogReading extends HealthReading {

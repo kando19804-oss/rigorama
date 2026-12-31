@@ -39,6 +39,16 @@ describe('スキャンの受付', () => {
     expect(scan).toHaveBeenCalledOnce()
   })
 
+  it('人に分かる名前を、始めるときに調べられなくても、同じネットワークとして始める', async () => {
+    const targets: ScanTarget[] = [{ ...target, interfaceName: 'en0', portName: 'Wi-Fi' }]
+    const { scan, service } = setUp({ targets })
+    const [summary] = await service.listTargets()
+    expect(summary!.interfaceName).toBe('Wi-Fi')
+    delete targets[0]!.portName
+    await service.start(summary!.id, () => {})
+    expect(scan).toHaveBeenCalledOnce()
+  })
+
   it('同意の前には始めない', async () => {
     const { scan, service } = setUp({ consented: false })
     const [summary] = await service.listTargets()

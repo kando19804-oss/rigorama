@@ -3,7 +3,7 @@ import { parseStatus, readDisk, type DiskSources, type Profile } from '../../../
 import { listDrives, type Media } from '../../../src/main/mac/drives'
 import { decodeMounts, isRemote, type Mount } from '../../../src/main/mac/mounts'
 import { listField, parsePlist, textField } from '../../../src/main/mac/plist'
-import { parseSmartLog } from '../../../src/main/mac/smart'
+import { parseSmartLog, withinTime } from '../../../src/main/mac/smart'
 
 const plist = (body: string): string =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n${body}\n</plist>\n`
@@ -192,6 +192,18 @@ describe('ディスクの読み取り', () => {
     warn.mockRestore()
   })
 
+  it('故障の予告は、判定を1回読めなかっただけでは消さず、次も確かめる。macOSが取り下げたら消す', async () => {
+    let judge = async () => FAILING
+    const sources = setUp({ status: () => judge() })
+    const failing = await readDisk(sources, 0, [], undefined, false)
+    judge = () => Promise.reject(new Error('時間切れ'))
+    const kept = await readDisk(sources, 0, [], failing, false)
+    expect(kept.status).toMatchObject({ health: 'bad', problem: 'predicted-failure' })
+    expect(kept.healthAt).toBe(0)
+    judge = async () => VERIFIED
+    expect((await readDisk(sources, 0, [], kept, true)).status).toMatchObject({ health: 'good', problem: null })
+  })
+
   it('対応していないものは、取得できないとする', () => {
     expect(parseStatus({ SMARTStatus: 'Not Supported' }).health).toBe('unknown')
     expect(parseStatus(null).health).toBe('unknown')
@@ -238,5 +250,16 @@ describe('ディスクの読み取り', () => {
     expect((await readDisk(gone, 4, [], undefined, true)).status.health).toBe('unknown')
     const broken = setUp({ space: () => Promise.reject(new Error('EIO')) })
     expect((await readDisk(broken, 0, ['Sample HD'], undefined, true)).status.volumes).toEqual([])
+  })
+})
+
+describe('返事の遅いSSD', () => {
+  it('待つのをやめ、読めなかったことにする。後から失敗しても、止まらない', async () => {
+    let fail = (_: Error): void => {}
+    const slow = new Promise<number>((_resolve, reject) => (fail = reject))
+    expect(await withinTime(10, slow)).toBeNull()
+    fail(new Error('外れた'))
+    expect(await withinTime(1000, Promise.resolve(1))).toBe(1)
+    await expect(withinTime(1000, Promise.reject(new Error('読めない')))).rejects.toThrow('読めない')
   })
 })
