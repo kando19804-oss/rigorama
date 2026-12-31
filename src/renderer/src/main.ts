@@ -11,7 +11,7 @@ import { ExportDialog } from './export-dialog'
 import { HOME_TITLE } from './export-home'
 import { HomeScreen } from './home-screen'
 import { SideMenu } from './menu'
-import { fitPage, words } from './os'
+import { fitPage, onMac, words } from './os'
 import { PcScreen } from './pc/screen'
 import { Sonar } from './sonar'
 import { AppsScreen } from './tank/screen'
@@ -26,7 +26,8 @@ declare global {
 
 /**
  * 1コマにかける時間の下限(ミリ秒)。リフレッシュレートの高い画面でも、描きすぎないようにする。
- * ほかのアプリを使っている間は、さらに半分に落とす。
+ * ほかのアプリを使っている間は、さらに半分に落とす。Macでは、電池の減りを抑えるために、
+ * 模型がゆっくり揺れているだけの間も、半分に落とす。
  */
 const FRAME_FOCUSED = 1000 / 60
 const FRAME_BACKGROUND = 1000 / 30
@@ -185,7 +186,8 @@ async function start(): Promise<void> {
   let lastFrame = 0
   const frame = (now: number): void => {
     requestAnimationFrame(frame)
-    const interval = document.hasFocus() ? FRAME_FOCUSED : FRAME_BACKGROUND
+    const isCalm = onMac && transition.dive === 1 && !city.isOpen && !apps.isOpen && !pc.isTouched
+    const interval = document.hasFocus() && !isCalm ? FRAME_FOCUSED : FRAME_BACKGROUND
     if (now - lastFrame < interval - FRAME_SLACK) return
     const seconds = Math.min(0.05, (now - lastFrame) / 1000 || 0)
     lastFrame = now

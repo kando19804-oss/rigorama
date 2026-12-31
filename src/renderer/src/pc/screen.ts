@@ -86,6 +86,11 @@ export class PcScreen {
     return this.pc.color
   }
 
+  /** 模型を動かしている途中か。 */
+  get isTouched(): boolean {
+    return this.pointer.dragging
+  }
+
   setSample(sample: boolean): void {
     // 見本に入るたびに、待機からゲームに変わる演出を最初から見せる
     if (sample && !this.sample) this.samplePc.restart()
