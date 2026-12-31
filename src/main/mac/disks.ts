@@ -1,5 +1,5 @@
 import { statfs } from 'node:fs/promises'
-import type { DiskStatus, DiskVolume } from '../../shared/disk'
+import type { DiskHealth, DiskStatus, DiskVolume } from '../../shared/disk'
 import { UNKNOWN_HEALTH, type HealthReading } from '../pc/disk-data'
 import { BLANK, NO_LAYOUT, renewHealth, unresponsive, type DiskReader, type DiskState } from '../pc/disks'
 import { cleanText } from '../scan/text'
@@ -9,6 +9,7 @@ import { listDrives, readDrives, readMedia } from './drives'
 import { readMounts } from './mounts'
 import { parsePlist, textField, type Plist } from './plist'
 import { registry } from './registry'
+import { parseSmartLog, readSmartLog, type LogReading } from './smart'
 
 const DISK_UTILITY = '/usr/sbin/diskutil'
 const TIMEOUT = 8000
@@ -46,22 +47,25 @@ function readProfile(disk: number): Profile | null {
   return found ?? null
 }
 
-/** 分かるのは、故障の予告があるかどうかだけなので、「正常」とはしない。 */
-export function parseSmart(info: Plist | null): HealthReading {
+/** macOSによる判定。分かるのは、故障の予告があるかどうかだけなので、「正常」とはしない。 */
+export function parseStatus(info: Plist | null): HealthReading {
   const status = textField(info, 'SMARTStatus')
   if (status === 'Failing') return { health: 'bad', problem: 'predicted-failure', life: null }
   if (status === 'Verified') return { health: 'no-warning', problem: null, life: null }
   return UNKNOWN_HEALTH
 }
 
-const readSmart = async (disk: number): Promise<HealthReading> =>
-  parseSmart(parsePlist(await readCommand(DISK_UTILITY, ['info', '-plist', `disk${disk}`], TIMEOUT)))
+const readStatus = async (disk: number): Promise<HealthReading> =>
+  parseStatus(parsePlist(await readCommand(DISK_UTILITY, ['info', '-plist', `disk${disk}`], TIMEOUT)))
 
 /** 値の読み取り口。テストでは差し替える。 */
 export interface DiskSources {
   profile(disk: number): Profile | null
   space(drive: string): Promise<DiskVolume | null>
-  smart(disk: number): Promise<HealthReading>
+  /** SSDの、健康の記録。読めない種類ならnull。 */
+  log(disk: number): Promise<LogReading | null>
+  /** macOSによる、故障の予告の判定。 */
+  status(disk: number): Promise<HealthReading>
 }
 
 const sources: DiskSources = {
@@ -72,12 +76,15 @@ const sources: DiskSources = {
     const { bsize, blocks, bavail } = await statfs(drive.path)
     return { drive: name, free: bavail * bsize, total: blocks * bsize }
   },
-  smart: readSmart
+  log: async (disk) => parseSmartLog(await readSmartLog(disk)),
+  status: readStatus
 }
 
-/** 1台を読む。休止しているディスクは起こさず、前に読めた値を出す。温度と寿命は、macOSでは読めない。 */
+const severity = (health: DiskHealth | null): number => (health === 'bad' ? 2 : health === 'caution' ? 1 : 0)
+
+/** 1台を読む。休止しているディスクは起こさず、前に読めた値を出す。 */
 export async function readDisk(
-  { profile, space, smart }: DiskSources,
+  { profile, space, log, status: judge }: DiskSources,
   disk: number,
   drives: readonly string[],
   before: DiskState | undefined,
@@ -102,8 +109,25 @@ export async function readDisk(
   // 同じ名前で容量が違えば、同じ型番の別のディスクに替わったのかもしれない
   if (volumes.some((v) => (known?.layout.get(v.drive) ?? v.total) !== v.total)) known = undefined
   const layout = new Map([...(known?.layout ?? []), ...volumes.map((v) => [v.drive, v.total] as const)])
-  const { health, problem, life, healthAt } = await renewHealth(known, !detailed, () => smart(disk).catch(() => UNKNOWN_HEALTH))
-  return { status: { ...base, health, problem, life, volumes }, healthAt, layout, empty: false, detailed }
+  const record = await log(disk).catch((error: unknown) => {
+    console.warn('健康の記録を読めない:', error)
+    return null
+  })
+  // 記録が悪くなったときと、読めていたものが読めなくなったときは、壊れかけているのかもしれないので、すぐに確かめる
+  const wasRead = known !== undefined && known.status.temperature !== null
+  const isWorse = record ? severity(record.health) > severity(known?.status.health ?? null) : wasRead
+  const { health, problem, life, healthAt } = await renewHealth(known, !detailed || isWorse, async () => {
+    const judged = await judge(disk).catch(() => UNKNOWN_HEALTH)
+    return judged.health === 'bad' ? { ...judged, life: record?.life ?? null } : (record ?? judged)
+  })
+  const status: DiskStatus = {
+    ...base,
+    kind: life === null ? base.kind : 'SSD', // 寿命を読めるのは、SSDだけ
+    ...{ health, problem, life, volumes },
+    temperature: detailed ? (record?.temperature ?? null) : null,
+    hot: detailed && (record?.hot ?? false)
+  }
+  return { status, healthAt, layout, empty: false, detailed }
 }
 
 export const openDisks = (): DiskReader => ({

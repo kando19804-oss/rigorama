@@ -89,7 +89,7 @@ const WINDOWS_DISKS: readonly MarkedDisk[] = [
 ]
 
 const MAC_DISKS: readonly MarkedDisk[] = [
-  disk({ model: 'サンプル内蔵SSD 1TB', kind: 'SSD', health: 'no-warning', volumes: [volume('内蔵ディスク', 657, 994)] }),
+  disk({ model: 'サンプル内蔵SSD 1TB', kind: 'SSD', temperature: 35, life: 97, volumes: [volume('内蔵ディスク', 657, 994)] }),
   disk({ model: 'サンプルUSBディスク 2TB', usb: true, health: 'unknown', volumes: [volume('写真の控え', 971, 2000)] })
 ]
 const SAMPLE_DISKS = onMac ? MAC_DISKS : WINDOWS_DISKS

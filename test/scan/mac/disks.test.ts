@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { parseSmart, readDisk, type DiskSources, type Profile } from '../../../src/main/mac/disks'
+import { parseStatus, readDisk, type DiskSources, type Profile } from '../../../src/main/mac/disks'
 import { listDrives, type Media } from '../../../src/main/mac/drives'
 import { decodeMounts, isRemote, type Mount } from '../../../src/main/mac/mounts'
 import { listField, parsePlist, textField } from '../../../src/main/mac/plist'
+import { parseSmartLog } from '../../../src/main/mac/smart'
 
 const plist = (body: string): string =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n${body}\n</plist>\n`
@@ -110,57 +111,126 @@ it('いちばん近い場所で、共有フォルダーの中かを見分ける'
   expect(isRemote('/Applications/A.app', [])).toBe(true) // 分からなければ、触らない
 })
 
+/** 健康の記録(NVMeのSMART)の形をした、架空のデータ。 */
+function smartLog({ warning = 0, celsius = 33, spare = 100, used = 3, mediaErrors = 0 } = {}): Buffer {
+  const log = Buffer.alloc(512)
+  log[0] = warning
+  log.writeUInt16LE(celsius + 273, 1)
+  log[3] = spare
+  log[4] = 99
+  log[5] = used
+  log.writeUInt32LE(mediaErrors, 160)
+  return log
+}
+
+describe('SSDの健康の記録', () => {
+  it('温度、残りの寿命、状態を読む', () => {
+    expect(parseSmartLog(smartLog())).toEqual({ health: 'good', problem: null, life: 97, temperature: 33, hot: false })
+  })
+
+  it.each([
+    ['重大な警告', { warning: 0b100 }, { health: 'bad', problem: 'critical-warning' }],
+    ['読み取れなかったデータ', { mediaErrors: 2 }, { health: 'caution', problem: 'media-errors' }],
+    ['少ない寿命', { used: 92 }, { health: 'caution', problem: 'worn-out', life: 8 }],
+    ['書いてよい量を超えた', { used: 130 }, { health: 'caution', life: 0 }]
+  ])('%sに気づく', (_name, values, expected) => expect(parseSmartLog(smartLog(values))).toMatchObject(expected))
+
+  it('熱すぎるという警告は、故障とは分ける', () => {
+    expect(parseSmartLog(smartLog({ warning: 0b10, celsius: 86 }))).toMatchObject({ health: 'good', hot: true, temperature: 86 })
+  })
+
+  it('予備領域が少し減っただけでは、異常にしない。判断は、ディスク自身の警告に任せる', () => {
+    expect(parseSmartLog(smartLog({ spare: 98 }))).toMatchObject({ health: 'good' })
+    expect(parseSmartLog(smartLog({ spare: 98, warning: 0b1 }))).toMatchObject({ health: 'bad' })
+  })
+
+  it('中身のない記録は、読めなかったことにする', () => {
+    expect(parseSmartLog(null)).toBeNull()
+    expect(parseSmartLog(Buffer.alloc(512))).toBeNull()
+    expect(parseSmartLog(Buffer.alloc(100, 1))).toBeNull()
+    expect(parseSmartLog(smartLog({ celsius: 400 }))).toMatchObject({ temperature: null })
+  })
+})
+
 describe('ディスクの読み取り', () => {
   const SSD: Profile = { model: 'SAMPLE SSD', kind: 'SSD', usb: false, asleep: false }
+  const VERIFIED = parseStatus({ SMARTStatus: 'Verified' })
+  const FAILING = parseStatus({ SMARTStatus: 'Failing' })
   const setUp = (more: Partial<DiskSources> = {}) => {
     const sources: DiskSources = {
       profile: vi.fn(() => SSD),
       space: vi.fn(async (drive: string) => ({ drive, free: 600, total: 1000 })),
-      smart: vi.fn(async () => parseSmart({ SMARTStatus: 'Verified' })),
+      log: vi.fn(async () => parseSmartLog(smartLog())),
+      status: vi.fn(async () => VERIFIED),
       ...more
     }
     return sources
   }
+  const noLog = { log: async () => null }
 
-  it('故障の予告がないことだけを出し、「正常」とはしない。温度と寿命はnull', async () => {
+  it('記録を読めれば、状態、温度、残りの寿命を出す', async () => {
     const { status } = await readDisk(setUp(), 0, ['Sample HD'], undefined, true)
-    expect(status).toMatchObject({ model: 'SAMPLE SSD', health: 'no-warning', problem: null, temperature: null, life: null })
+    expect(status).toMatchObject({ model: 'SAMPLE SSD', health: 'good', problem: null, temperature: 33, life: 97 })
     expect(status.volumes).toEqual([{ drive: 'Sample HD', free: 600, total: 1000 }])
   })
 
-  it('予告があれば異常にし、後で読めなくなっても消さない', async () => {
-    const failing = await readDisk(setUp({ smart: async () => parseSmart({ SMARTStatus: 'Failing' }) }), 0, [], undefined, false)
-    expect(failing.status).toMatchObject({ health: 'bad', problem: 'predicted-failure' })
-    const lost = await readDisk(setUp({ smart: () => Promise.reject(new Error('返事がない')) }), 0, [], failing, false)
-    expect(lost.status).toMatchObject({ health: 'bad', problem: 'predicted-failure' })
+  it('記録を読めない種類では、故障の予告がないことだけを出し、「正常」とはしない', async () => {
+    const { status } = await readDisk(setUp(noLog), 4, [], undefined, true)
+    expect(status).toMatchObject({ health: 'no-warning', temperature: null, life: null })
+  })
+
+  it('macOSが故障を予告していれば、記録がよくても異常にする', async () => {
+    const { status } = await readDisk(setUp({ status: async () => FAILING }), 0, [], undefined, true)
+    expect(status).toMatchObject({ health: 'bad', problem: 'predicted-failure', life: 97, temperature: 33 })
+  })
+
+  it('後で何も読めなくなっても、前に出した異常は消さない', async () => {
+    const failing = await readDisk(setUp({ ...noLog, status: async () => FAILING }), 0, [], undefined, false)
+    const lost = setUp({ log: () => Promise.reject(new Error('外れた')), status: () => Promise.reject(new Error('返事がない')) })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect((await readDisk(lost, 0, [], failing, false)).status).toMatchObject({ health: 'bad', problem: 'predicted-failure' })
+    warn.mockRestore()
   })
 
   it('対応していないものは、取得できないとする', () => {
-    expect(parseSmart({ SMARTStatus: 'Not Supported' }).health).toBe('unknown')
-    expect(parseSmart(null).health).toBe('unknown')
+    expect(parseStatus({ SMARTStatus: 'Not Supported' }).health).toBe('unknown')
+    expect(parseStatus(null).health).toBe('unknown')
   })
 
-  it('健康状態は、窓を開いている間は10分ごとにだけ調べる', async () => {
-    const sources = setUp()
-    const first = await readDisk(sources, 0, ['Sample HD'], undefined, true)
-    await readDisk(sources, 0, ['Sample HD'], first, true)
-    expect(sources.smart).toHaveBeenCalledTimes(1)
+  it('窓を開いている間は、温度は毎回、状態は10分ごとに確かめる。悪くなったら、待たずに確かめる', async () => {
+    const readings = [smartLog(), smartLog({ celsius: 41 }), smartLog({ celsius: 42, mediaErrors: 1 }), smartLog({ celsius: 43, mediaErrors: 1 })]
+    const sources = setUp({ log: async () => parseSmartLog(readings.shift()!) })
+    let state = await readDisk(sources, 0, [], undefined, true)
+    state = await readDisk(sources, 0, [], state, true)
+    expect(state.status).toMatchObject({ temperature: 41, health: 'good' })
+    expect(sources.status).toHaveBeenCalledTimes(1)
+    state = await readDisk(sources, 0, [], state, true)
+    expect(state.status).toMatchObject({ temperature: 42, health: 'caution', problem: 'media-errors' })
+    await readDisk(sources, 0, [], state, true)
+    expect(sources.status).toHaveBeenCalledTimes(2) // 悪いままなら、毎回は確かめない
+  })
+
+  it('読めていた記録が読めなくなったら、待たずに確かめる', async () => {
+    const readings = [parseSmartLog(smartLog()), null]
+    const sources = setUp({ log: async () => readings.shift()! })
+    const before = await readDisk(sources, 0, [], undefined, true)
+    expect((await readDisk(sources, 0, [], before, true)).status.temperature).toBeNull()
+    expect(sources.status).toHaveBeenCalledTimes(2)
   })
 
   it('休止しているディスクには触れず、前に読めた値を出す', async () => {
     const HDD: Profile = { model: 'SAMPLE HDD', kind: 'HDD', usb: true, asleep: false }
-    const before = await readDisk(setUp({ profile: () => HDD }), 4, ['BACKUP'], undefined, true)
+    const before = await readDisk(setUp({ ...noLog, profile: () => HDD }), 4, ['BACKUP'], undefined, true)
     const asleep = setUp({ profile: () => ({ ...HDD, asleep: true }) })
     const { status } = await readDisk(asleep, 4, ['BACKUP'], before, true)
     expect(status).toMatchObject({ asleep: true, health: 'no-warning', volumes: before.status.volumes })
-    expect(asleep.space).not.toHaveBeenCalled()
-    expect(asleep.smart).not.toHaveBeenCalled()
+    for (const call of [asleep.space, asleep.log, asleep.status]) expect(call).not.toHaveBeenCalled()
   })
 
   it('別のディスクに替わったら、前の値を使わない', async () => {
     const before = await readDisk(setUp(), 0, ['Sample HD'], undefined, true)
     const other = setUp({ profile: () => ({ ...SSD, model: 'OTHER', asleep: true, kind: null }) })
-    expect((await readDisk(other, 0, ['Sample HD'], before, true)).status).toMatchObject({ health: null, volumes: [] })
+    expect((await readDisk(other, 0, ['Sample HD'], before, true)).status).toMatchObject({ health: null, life: null, volumes: [] })
   })
 
   it('抜かれた後や、空きを読めないときも、止まらない', async () => {

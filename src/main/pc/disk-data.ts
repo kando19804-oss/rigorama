@@ -63,7 +63,8 @@ export interface HealthReading {
 export const UNKNOWN_HEALTH: HealthReading = { health: 'unknown', problem: null, life: null }
 
 const NVME_HEADER = 48
-const NVME_LOG = 512
+/** NVMeの、健康の記録の大きさ。 */
+export const NVME_LOG = 512
 export const NVME_REPLY_SIZE = NVME_HEADER + NVME_LOG
 /** 予備領域の不足(1)、信頼性の低下(4)、読み取り専用(8)。温度の警告(2)は故障ではないので含めない。 */
 const NVME_CRITICAL = 0b1101
@@ -71,12 +72,15 @@ const LOW_LIFE = 10
 
 /** NVMeの健康状態のログ(ページ0x02)。 */
 export function parseNvmeHealth(data: Buffer | null): HealthReading | null {
-  if (!data || data.length < NVME_REPLY_SIZE) return null
-  const log = data.subarray(NVME_HEADER)
-  if (log.readUInt16LE(1) === 0) return null // 温度は絶対温度なので、0なら中身がない
+  return data && data.length >= NVME_REPLY_SIZE ? parseNvmeLog(data.subarray(NVME_HEADER)) : null
+}
+
+/** 上のログの中身。checksSpareなら、予備領域が、ディスクの決めた下限を切っていないかも比べる。 */
+export function parseNvmeLog(log: Buffer, checksSpare = true): HealthReading | null {
+  if (log.length < NVME_LOG || log.readUInt16LE(1) === 0) return null // 温度は絶対温度なので、0なら中身がない
   const [spare, spareLimit, used] = [log[3]!, log[4]!, log[5]!]
   const life = Math.max(0, 100 - used)
-  if (log[0]! & NVME_CRITICAL || spare < spareLimit) {
+  if (log[0]! & NVME_CRITICAL || (checksSpare && spare < spareLimit)) {
     return { health: 'bad', problem: 'critical-warning', life }
   }
   const mediaErrors = log.subarray(160, 176).some((byte) => byte !== 0)
