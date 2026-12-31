@@ -56,6 +56,8 @@ export class TankScreen {
   private readonly checkRatio: () => void
   private readonly timer = new QuietTimer()
 
+  /** 壁紙と同じ設定。見本の間に変えた分は、入れない。 */
+  private look: TankLook = { masked: false, order: 'memory' }
   private model: TankModel | null = null
   private cores = 1
   private sample = false
@@ -111,8 +113,11 @@ export class TankScreen {
       if (!key || !this.list.focusRow(key)) this.canvas.focus()
     })
     this.maskButton.addEventListener('click', () => {
-      this.setMasked(!this.names.masked)
-      onLook({ masked: this.names.masked })
+      const masked = !this.names.masked
+      this.setMasked(masked)
+      if (this.sample) return // 架空の名前を出すつもりで、壁紙に本当の名前を出してしまわないようにする
+      this.look = { ...this.look, masked }
+      onLook({ masked })
     })
     for (const scene of TANK_SCENES) {
       element(`tank-${scene}`).addEventListener('click', () => {
@@ -128,7 +133,8 @@ export class TankScreen {
 
   /** 保存してあったものか、壁紙を選ぶときに変えたもの。 */
   setLook({ masked, order }: TankLook): void {
-    if (masked !== this.names.masked) this.setMasked(masked)
+    this.look = { masked, order }
+    if (!this.sample && masked !== this.names.masked) this.setMasked(masked)
     this.list.setOrder(order)
   }
 
@@ -144,6 +150,7 @@ export class TankScreen {
     if (sample === this.sample) return
     this.leave()
     this.sample = sample
+    this.setMasked(this.look.masked)
     element('tank-sample').hidden = element('tank-scenes').hidden = !sample
   }
 

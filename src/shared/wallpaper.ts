@@ -41,7 +41,7 @@ export interface WallState extends WallSettings {
   failed: boolean
 }
 
-/** 画面の端から、タスクバーなどに隠れる幅(ピクセル)。 */
+/** 画面の端から、タスクバーなどに隠れる幅。 */
 export interface Insets {
   top: number
   right: number
@@ -54,6 +54,7 @@ export interface WallScene extends Pick<WallSettings, 'masked' | 'order'> {
   kind: WallKind
   /** 「自分のPCに合わせる」で選んだ形。 */
   config: CaseConfig
+  /** 拡大率によらない、実際のピクセル。 */
   insets: Insets
   /** すっかり隠れているか、画面が消えているので、描かなくてよいか。 */
   resting: boolean

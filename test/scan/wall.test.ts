@@ -193,9 +193,10 @@ describe('壁紙の出し入れ', () => {
     choose('pc')
     failAll()
     vi.advanceTimersByTime(60_000)
-    expect([shown(), keeper.active, keeper.state.failed, saved.at(-1)?.kind]).toEqual([0, null, true, null])
+    expect([shown(), keeper.active, keeper.state.kind, keeper.state.failed]).toEqual([0, null, null, true])
+    expect(saved.at(-1)?.kind).toBe('pc') // 伝える前に終わったら、次に始めたときにもう一度試す
     keeper.seen()
-    expect(keeper.state.failed).toBe(false)
+    expect([keeper.state.failed, saved.at(-1)?.kind]).toEqual([false, null])
     choose('pc')
     failAll()
     expect(keeper.state.failed).toBe(true)

@@ -8,6 +8,8 @@ import { ProcessCounters, type ProcessReading } from './pdh'
 import { openPrograms, type Programs, type VersionInfo } from './programs'
 
 const INTERVAL = 1000
+/** 読み始められなかったときに、もう一度試すまでの時間(ミリ秒)。 */
+const RETRY = 30_000
 /** 画面に出すサービスの名前の数。 */
 const SHOWN_SERVICES = 5
 /** 1匹にまとめられるプロセスの数の上限。これより多い依頼は、画面からのものではない。 */
@@ -210,6 +212,8 @@ export class ProcessMonitor {
     } catch (error) {
       console.warn('プロセスを読めない:', error instanceof Error ? error.message : error)
       this.stop()
+      // 壁紙では、本人が開き直すことがない
+      this.timer = setTimeout(() => this.onUpdate(this.start()), RETRY)
       return this.update(null)
     }
     this.resume()

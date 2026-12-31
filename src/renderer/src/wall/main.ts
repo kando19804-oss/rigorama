@@ -29,8 +29,11 @@ let scheduled = false
 let lastFrame = 0
 
 /** 映すものは、窓ができたときに決まる。別のものを映すときは、窓ごと作り直される。 */
-function show(scene: WallScene): void {
-  const { insets } = scene
+function show(sent: WallScene): void {
+  const { top, right, bottom, left } = sent.insets
+  const fit = (pixels: number): number => pixels / devicePixelRatio
+  const insets = { top: fit(top), right: fit(right), bottom: fit(bottom), left: fit(left) }
+  const scene = { ...sent, insets }
   for (const side of ['top', 'right', 'bottom', 'left'] as const) {
     document.body.style.setProperty(`--${side}`, `${insets[side]}px`)
   }

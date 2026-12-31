@@ -25,11 +25,16 @@ export class WallSwitch {
     element('wall-hide').addEventListener('click', () => this.agree({ masked: true }))
     element('wall-no').addEventListener('click', () => this.ask.close())
     element('wall-fail-close').addEventListener('click', () => this.failure.close())
-    this.failure.addEventListener('close', () => {
-      api.seeWallFailure().catch((error: unknown) => console.error(error))
-    })
     // ほかの窓を開いている間は出さず、閉じたときに出す。closeは、親の要素には上がってこない
-    document.addEventListener('close', () => this.tellFailure(), true)
+    document.addEventListener(
+      'close',
+      ({ target }) => {
+        if (target !== this.failure) return this.tellFailure()
+        this.state = { ...this.state, failed: false }
+        api.seeWallFailure().catch((error: unknown) => console.error(error))
+      },
+      true
+    )
     api.onWall((next) => this.receive(next))
     this.receive(state)
   }

@@ -61,6 +61,7 @@ export class WallKeeper {
   }
 
   setBattery(on: boolean): void {
+    if (on === this.onBattery) return
     this.onBattery = on
     this.update()
   }
@@ -72,16 +73,18 @@ export class WallKeeper {
     this.stage.close()
     const wait = this.attempts.fail(Date.now())
     if (wait === null) {
+      // 伝える前に終わったら、次に始めたときにもう一度試せるように、まだ保存しない
       this.failed = true
       this.settings = { ...this.settings, kind: null }
-      this.save(this.settings)
     } else this.wait(wait)
     this.update()
   }
 
   /** 出せなかったことを、本人に伝えた。 */
   seen(): void {
+    if (!this.failed) return
     this.failed = false
+    this.save(this.settings)
     this.onChange()
   }
 

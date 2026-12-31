@@ -299,6 +299,28 @@ describe('水槽を開いている間の読み取り', () => {
     expect(broken.start().processes).toBeNull()
   })
 
+  it('読み始められなければ、30秒ごとにもう一度試す。やめたら試さない', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { sources, received } = setUp()
+    const counters = vi.fn(sources.counters).mockImplementationOnce(() => {
+      throw new Error('試験')
+    })
+    const monitor = new ProcessMonitor((u) => received.push(u), { ...sources, counters })
+    expect(monitor.start().processes).toBeNull()
+    vi.advanceTimersByTime(29_000)
+    expect(received).toHaveLength(0)
+    vi.advanceTimersByTime(3000)
+    expect(received.map((u) => u.processes?.length)).toEqual([2, 2, 2])
+    monitor.stop()
+    counters.mockImplementationOnce(() => {
+      throw new Error('試験')
+    })
+    monitor.start()
+    monitor.stop()
+    vi.advanceTimersByTime(60_000)
+    expect(received).toHaveLength(3)
+  })
+
   it('固まっているものを調べられなくても、ほかの値は出す', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { sources, received } = setUp()

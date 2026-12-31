@@ -58,6 +58,8 @@ const HIDDEN = '--hidden'
 const HIDDEN_START_WAIT = 60_000
 /** 同じく、壁紙を出すのを待つ時間(ミリ秒)。 */
 const HIDDEN_WALL_WAIT = 10_000
+/** 電池で動いているかを確かめる間隔(ミリ秒)。 */
+const POWER_INTERVAL = 3000
 /** 壁紙を出せる、いちばん古いWindowsの番号。Windows 11の24H2。 */
 const WALL_BUILD = 26100
 
@@ -177,10 +179,10 @@ const walls = new WallKeeper(
 /** 壁紙の設定か、出しているものが変わった。 */
 function showWall(): void {
   const { active, state } = walls
-  wall?.sendScene()
   adjustReading({ wall: active })
   tray?.setWall(state.kind !== null)
   notify(CHANNELS.wallState, state)
+  wall?.sendScene() // だめなら、もう一度ここに来る
 }
 
 /** 前に選んだ壁紙の設定を読み終えたら、済む。 */
@@ -198,9 +200,12 @@ async function startWall(wait: number): Promise<void> {
     },
     onLost: () => walls.lost()
   })
-  walls.setBattery(powerMonitor.isOnBatteryPower())
-  powerMonitor.on('on-battery', () => walls.setBattery(true))
-  powerMonitor.on('on-ac', () => walls.setBattery(false))
+  const checkPower = (): void => walls.setBattery(powerMonitor.isOnBatteryPower())
+  checkPower()
+  // 切り替わった知らせは、Windowsでは届かないことがあるので、自分で確かめる
+  setInterval(() => {
+    if (walls.state.kind) checkPower()
+  }, POWER_INTERVAL)
   const [config, settings] = await Promise.all([readCase(), readSettings(wallFile, DEFAULT_WALL, '壁紙の設定')])
   shownCase = config
   if (!quitting) walls.begin(settings, wait)
@@ -396,6 +401,7 @@ function createGuarded(options: BrowserWindowConstructorOptions, page: 'index' |
     ...options,
     backgroundColor: '#07151a',
     webPreferences: {
+      ...options.webPreferences,
       preload: join(__dirname, `../preload/${page}.js`),
       contextIsolation: true,
       nodeIntegration: false,
