@@ -1,4 +1,5 @@
 import type { Socket } from 'node:dgram'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { cleanText } from './text'
 import { limitPerDevice, openUdp } from './udp'
 
@@ -10,6 +11,9 @@ const NAME_ENTRY_LENGTH = 18
 const GROUP_FLAG = 0x8000
 const SUFFIX_WORKSTATION = 0x00
 const SUFFIX_FILE_SERVER = 0x20
+/** 居るかを見分けるために送る回数と、間隔(ミリ秒)。居ないIPは、6回目までに断られる。余裕を足している。 */
+const PRESENCE_ROUNDS = 8
+const PRESENCE_INTERVAL = 1000
 
 export interface NetbiosInfo {
   name: string
@@ -94,6 +98,26 @@ export class NetbiosClient {
     for (const ip of ips) {
       if (!this.found.has(ip)) this.socket.send(query, NETBIOS_PORT, ip, () => {})
     }
+  }
+
+  /**
+   * pingにも名前の問い合わせにも答えない機器が居るかを、送れたかどうかで見分ける。
+   * 居ないIPに何度か送ると、OSが「届かない」と断ってくる。1度も断られなかったIPを返す。
+   * ARPテーブルを見られないOSで使う。
+   */
+  async findPresent(ips: readonly string[], signal: AbortSignal): Promise<string[]> {
+    const left = new Set(ips)
+    const query = encodeStatusQuery()
+    for (let round = 0; round < PRESENCE_ROUNDS; round++) {
+      for (const ip of left) {
+        this.socket.send(query, NETBIOS_PORT, ip, (error) => {
+          if (error) left.delete(ip)
+        })
+      }
+      await sleep(PRESENCE_INTERVAL, undefined, { signal })
+    }
+    // 半分より多く残ったら、断る仕組みが働いていない。居ない機器をたくさん出さないように、使わない
+    return left.size * 2 <= ips.length ? [...left] : []
   }
 
   close(): void {

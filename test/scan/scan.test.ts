@@ -20,7 +20,9 @@ const fake = vi.hoisted(() => ({
   asked: [] as string[],
   /** 名前を尋ねるたびに呼ぶ。 */
   onAsk: (): void => {},
-  usedServers: [] as string[]
+  usedServers: [] as string[],
+  /** pingに答えないが、居る機器。 */
+  present: [] as string[]
 }))
 
 vi.mock('../../src/main/scan/udp', () => ({
@@ -31,6 +33,7 @@ vi.mock('../../src/main/scan/netbios', () => ({
     open: async () => ({
       found: new Map(),
       ask: (ips: string[]) => void fake.netbiosAsked.push(...ips),
+      findPresent: async (ips: string[]) => ips.filter((ip) => fake.present.includes(ip)),
       close: () => {}
     })
   }
@@ -93,6 +96,7 @@ describe('スキャン全体', () => {
     fake.asked = []
     fake.onAsk = () => {}
     fake.usedServers = []
+    fake.present = []
   })
 
   it('いちど見えたMACは、後の読み取りで消えても失敗しても覚えている', async () => {
@@ -136,6 +140,19 @@ describe('スキャン全体', () => {
     expect(devices.map(({ id, mac }) => [id, mac])).toEqual([['self', target.mac], [`ip:${phone.ip}`, null]])
     expect(warnings.filter((text) => text.includes('MACアドレス'))).toHaveLength(1)
     expect(fake.pinged.filter((ip) => ip === phone.ip)).toHaveLength(1) // MACを確かめるための、2度目のpingは送らない
+  })
+
+  it('OSがARPテーブルを見せないときは、pingに答えない機器も、送れたかどうかで見つけて、名前を尋ねる', async () => {
+    fake.present = [phone.ip]
+    fake.arp = [() => null]
+    const { devices } = await scan(target, () => null)
+    expect(devices.map(({ id, foundBy }) => [id, foundBy])).toEqual([['self', ['self']], [`ip:${phone.ip}`, ['arp']]])
+    expect(fake.netbiosAsked).toContain(phone.ip)
+  })
+
+  it('ARPテーブルを見られるOSでは、送れたかどうかでは見つけたことにしない', async () => {
+    fake.present = [phone.ip]
+    expect((await scan(target, () => null)).devices).toHaveLength(1)
   })
 
   it('居るかどうかを確かめている途中の機器にも、名前を尋ねる', async () => {

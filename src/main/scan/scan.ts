@@ -150,6 +150,14 @@ export async function scan(
       pingError ??= error // 1回失敗しても、残りは調べる
     }
   }).finally(() => (sweeping = false))
+  // ARPテーブルを見られないOSでは、pingに答えない機器を、送れたかどうかで見つける
+  const searching =
+    macsHidden && netbios
+      ? netbios
+          .findPresent(hosts.filter((ip) => ip !== target.address), signal)
+          .then((ips) => ips.forEach((ip) => saw(ip, 'arp')))
+          .catch(() => {}) // 打ち切られたことは、次のthrowIfAbortedで分かる
+      : null
   const others = (): string[] => [...sightings.keys()].filter((ip) => ip !== target.address)
   /** 名前を尋ねる相手。居るかどうかをまだ確かめている機器にも尋ねる。 */
   const candidates = (): string[] => [...new Set([...others(), ...unconfirmed])]
@@ -164,6 +172,8 @@ export async function scan(
     netbios?.ask(fresh)
   }
   if (pingError) unavailable('ping')(pingError)
+  await searching
+  signal.throwIfAborted()
 
   // 取りこぼしを減らすため、もう一度尋ねる
   mdns?.askServices()

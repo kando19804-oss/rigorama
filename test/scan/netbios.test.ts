@@ -1,5 +1,20 @@
-import { describe, expect, it } from 'vitest'
-import { decodeStatusResponse, encodeStatusQuery } from '../../src/main/scan/netbios'
+import { describe, expect, it, vi } from 'vitest'
+import { decodeStatusResponse, encodeStatusQuery, NetbiosClient } from '../../src/main/scan/netbios'
+
+const fake = vi.hoisted(() => ({ refuse: (_ip: string, _round: number): boolean => false, sent: new Map<string, number>() }))
+vi.mock('../../src/main/scan/udp', () => ({
+  limitPerDevice: (accept: unknown) => accept,
+  openUdp: async () => ({
+    on: () => {},
+    send: (_message: Buffer, _port: number, ip: string, done: (error: Error | null) => void) => {
+      const round = (fake.sent.get(ip) ?? 0) + 1
+      fake.sent.set(ip, round)
+      done(fake.refuse(ip, round) ? new Error('EHOSTUNREACH') : null)
+    }
+  })
+}))
+// 待つ時間は飛ばす
+vi.mock('node:timers/promises', () => ({ setTimeout: async () => {} }))
 
 const UNIQUE = 0x0400
 const GROUP = 0x8400
@@ -49,5 +64,28 @@ describe('NetBIOS', () => {
     ['名前の数の偽り', response([entry('NAS-A', 0x00, UNIQUE)], 200)]
   ])('%sは捨てる', (_name, message) => {
     expect(decodeStatusResponse(message)).toBeNull()
+  })
+})
+
+describe('pingに答えない機器の見分け方', () => {
+  const ips = Array.from({ length: 10 }, (_, i) => `192.168.50.${i + 1}`)
+  const find = async (refuse: typeof fake.refuse): Promise<string[]> => {
+    fake.refuse = refuse
+    fake.sent.clear()
+    const client = await NetbiosClient.open('192.168.50.20', () => true, () => {})
+    return client.findPresent(ips, new AbortController().signal)
+  }
+
+  it('1度でも断られたIPには居ない。断られたら、もう送らない', async () => {
+    expect(await find((ip, round) => ip !== ips[2] && round >= 5)).toEqual([ips[2]])
+    expect(fake.sent.get(ips[0]!)).toBe(5)
+  })
+
+  it('すべて断られたら、許可されていないので、1台も出さない', async () => {
+    expect(await find(() => true)).toEqual([])
+  })
+
+  it('断る仕組みが働いていなければ、居ない機器を出さないように、使わない', async () => {
+    expect(await find(() => false)).toEqual([])
   })
 })
