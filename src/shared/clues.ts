@@ -27,12 +27,12 @@ export function followDevices(saved: SavedNetwork, devices: readonly Seen[]): { 
   const namesOf = ({ hostnames }: Seen): string[] => [...new Set(hostnames.map((name) => name.toLowerCase().split('.')[0]!))]
   const counts = new Map<string, number>()
   for (const name of devices.flatMap(namesOf)) counts.set(name, (counts.get(name) ?? 0) + 1)
-  // いくつもの機器が同じ名前を名乗っていたら、見分けられない
-  const named = devices
+  // allは名乗った名前のすべてで、同じIPにいるのが前と同じ機器かを確かめるのに使う。
+  // ownは、ほかの機器が名乗らない名前で、別のIPに移った機器を追いかけるのに使う
+  const present = devices
     .filter(({ id }) => isByAddress(id))
-    .map((device) => ({ id: device.id, names: namesOf(device).filter((n) => !COMMON.test(n) && counts.get(n) === 1) }))
-    .filter(({ names }) => names.length > 0)
-  const silent = devices.filter((device) => isByAddress(device.id) && !namesOf(device).length)
+    .map((device) => ({ id: device.id, all: namesOf(device) }))
+    .map(({ id, all }) => ({ id, all, own: all.filter((name) => !COMMON.test(name) && counts.get(name) === 1) }))
 
   let next = saved
   let clues = { ...saved.clues }
@@ -47,22 +47,22 @@ export function followDevices(saved: SavedNetwork, devices: readonly Seen[]): { 
   const isSaved = (id: string): boolean => id in next.edits || next.known.includes(id)
 
   // 先に、別の機器が来た所を空ける。2台が入れ替わっていることもある
-  for (const { id, names } of named) {
+  for (const { id, all } of present) {
     const before = clues[id]
-    if (before && !shares(before, names)) move(id, awayId(before[0]!))
+    if (before && all.length && !shares(before, all)) move(id, awayId(before.find((name) => !COMMON.test(name)) ?? id))
   }
-  for (const { id, names } of named) {
-    const old = Object.keys(clues).find((key) => key !== id && shares(clues[key], names))
+  for (const { id, all, own } of present) {
+    const old = own.length ? Object.keys(clues).find((key) => key !== id && shares(clues[key], own)) : undefined
     if (old) {
       // 名乗らない機器の分が残っていれば、混ざらないように分けておく
       if (!clues[id] && isSaved(id)) move(id, awayId(id))
       move(old, id)
+    } else if (!own.length && !isSaved(id) && isSaved(awayId(id))) {
+      move(awayId(id), id) // 名乗る機器が使っていたIPに、前の機器が戻った
     }
     // 今回は一部の名前しか届いていないこともあるので、前の分も残す
-    clues[id] = [...new Set([...names, ...(clues[id] ?? [])])].slice(0, MAX_NAMES)
+    if (all.length) clues[id] = [...new Set([...all, ...(clues[id] ?? [])])].slice(0, MAX_NAMES)
   }
-  // 名乗る機器が使っていたIPに、名乗らない機器が戻ったら、分けておいた分も戻す
-  for (const { id } of silent) if (!clues[id] && !isSaved(id) && isSaved(awayId(id))) move(awayId(id), id)
   // 今いる機器と、本人が決めたことに関わる機器の分だけを残す。来客の端末などで、増え続けないようにする
   const parents = Object.values(next.edits).flatMap(({ parent }) => parent ?? [])
   const kept = new Set([...devices.map(({ id }) => id), ...Object.keys(next.edits), ...next.known, ...parents])

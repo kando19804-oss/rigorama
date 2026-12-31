@@ -42,7 +42,6 @@ describe('IPアドレスで見分けている機器', () => {
   it('同じ名前をいくつもの機器が名乗ったり、ありふれた名前だったりすれば、手がかりにしない', () => {
     const { edits } = follow(named(), [at('10.0.0.5'), at('10.0.0.7', 'dads-phone.local'), at('10.0.0.8', 'dads-phone.local')])
     expect(edits['ip:10.0.0.5']).toEqual({ name: '父のスマホ' })
-    expect(follow(emptySaved(), [at('10.0.0.5', 'localhost')]).clues).toEqual({})
   })
 
   it('名前の一部しか届かない回が続いても、大文字と小文字が違っても、同じ機器と見なす', () => {
@@ -75,6 +74,20 @@ describe('IPアドレスで見分けている機器', () => {
     expect(follow(saved, [at('10.0.0.20', name)]).edits).toEqual(saved.edits)
   })
 
+  it('初めから付いている名前しか名乗らない機器が、同じIPに来ても、前の機器の名前を付けない', () => {
+    const { edits, known } = follow(named(), [at('10.0.0.5', 'iPhone.local')])
+    expect(edits['ip:10.0.0.5']).toBeUndefined()
+    expect(known).not.toContain('ip:10.0.0.5')
+  })
+
+  it('初めから付いている名前しか名乗らない機器も、同じIPに戻れば、付けた名前が戻る', () => {
+    const saved = follow(emptySaved(), [at('10.0.0.7', 'iPhone.local'), PHONE])
+    const mother = { ...saved, edits: { 'ip:10.0.0.7': { name: '母のスマホ' } } }
+    const taken = follow(mother, [at('10.0.0.7', 'dads-phone.local')])
+    expect(taken.edits['ip:10.0.0.7']).toBeUndefined()
+    expect(follow(taken, [at('10.0.0.7', 'iPhone.local'), PHONE]).edits).toEqual({ 'ip:10.0.0.7': { name: '母のスマホ' } })
+  })
+
   it('書き方だけが違う名前は、同じ機器と見なす', () => {
     const first = follow(emptySaved(), [at('10.0.0.5', 'photo-nas.lan')])
     const saved = { ...first, edits: { 'ip:10.0.0.5': { name: '写真置き場' } } }
@@ -97,4 +110,35 @@ describe('IPアドレスで見分けている機器', () => {
     expect(parseSaved(emptySaved())).toEqual(emptySaved())
     expect(() => parseSaved({ ...emptySaved(), clues: { a: 'b' } })).toThrow()
   })
+})
+
+it('IPの変化と出入りをくり返しても、固有の名前を名乗る機器どうしで、付けた名前を取り違えず、見失わない', () => {
+  let seed = 1
+  const random = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
+  const pick = (count: number): number => Math.floor(random() * count)
+  const owners = Array.from({ length: 6 }, (_, i) => `own${i}`)
+  const everyone = [...owners, 'iphone', 'silent']
+  for (let home = 0; home < 60; home++) {
+    let saved = emptySaved()
+    const addresses = new Map(everyone.map((who, i) => [who, i]))
+    const labelled = new Set<string>()
+    for (let scan = 0; scan < 40; scan++) {
+      const [who, to] = [everyone[pick(everyone.length)]!, pick(12)]
+      const other = [...addresses].find(([, address]) => address === to)
+      if (other) addresses.set(other[0], addresses.get(who)!) // 2台が入れ替わる
+      addresses.set(who, to)
+      const here = everyone.filter(() => random() < 0.85)
+      const idOf = (name: string): string => `ip:10.0.0.${addresses.get(name)}`
+      saved = followDevices(saved, here.map((name) => ({ id: idOf(name), hostnames: name === 'silent' ? [] : [`${name}.local`] }))).saved
+      for (const name of here.filter((one) => owners.includes(one))) {
+        const label = saved.edits[idOf(name)]?.name
+        if (label && owners.includes(label)) expect(label).toBe(name)
+        if (labelled.has(name)) expect(label).toBe(name)
+      }
+      const chosen = here[pick(here.length)]
+      if (!chosen || saved.edits[idOf(chosen)]) continue
+      labelled.add(chosen)
+      saved = { ...saved, edits: { ...saved.edits, [idOf(chosen)]: { name: chosen } }, known: [...new Set([...saved.known, idOf(chosen)])] }
+    }
+  }
 })
