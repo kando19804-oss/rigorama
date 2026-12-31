@@ -1,11 +1,11 @@
 import type { BuildingKind, CityBuilding, CityItem, CityTotals } from './city'
 import {
   addGenres,
-  isGameFolder,
   mainGenre,
   NO_GENRES,
   oneGenre,
-  placeOf,
+  WINDOWS_CITY,
+  type CityRules,
   type Genre,
   type GenreSizes,
   type Place
@@ -92,16 +92,19 @@ export class CityTally {
   private count = 0
 
   /** usedは、ドライブの使用量(バイト)。 */
-  constructor(private readonly used: number) {}
+  constructor(
+    private readonly used: number,
+    readonly rules: CityRules = WINDOWS_CITY
+  ) {}
 
   addBlock(name: string): Folder {
-    const block = folder(name, null)
+    const block = this.folder(name, null)
     this.blocks.push(block)
     return block
   }
 
   addFolder(parent: Folder, name: string): Folder {
-    const child = folder(name, parent)
+    const child = this.folder(name, parent)
     adopt(parent, child)
     return child
   }
@@ -113,7 +116,7 @@ export class CityTally {
 
   addRootFile(name: string, size: number, newest: number, genre: Genre | null): void {
     if (!this.rootBlock) throw new Error('ドライブ直下の街区がない')
-    const file = folder(name, this.rootBlock, true)
+    const file = this.folder(name, this.rootBlock, true)
     adopt(this.rootBlock, file)
     this.addFiles(file, { size, count: 1, newest, named: [], genres: oneGenre(genre, size) })
   }
@@ -135,7 +138,13 @@ export class CityTally {
 
   /** じかに置かれたものの名前を見て、ゲームのフォルダーなら印を付ける。中のフォルダーを足す前に呼ぶ。 */
   inspectNames(target: Folder, files: readonly string[], folders: readonly string[]): void {
-    if (isGameFolder(target.name, target.place, files, folders)) target.place = 'game'
+    if (this.rules.isGameFolder(target.name, target.place, files, folders)) target.place = 'game'
+  }
+
+  /** 中を調べず、大きさだけが分かっている街区。 */
+  addSizedBlock(name: string, size: number): void {
+    const inside = this.addFolder(this.addBlock(name), name)
+    this.addFiles(inside, { size, count: 0, newest: 0, named: [], genres: NO_GENRES })
   }
 
   /** 許可がないか、傷んでいて、中を読めなかった。 */
@@ -210,7 +219,7 @@ export class CityTally {
 
   /** 元のビルは、中のいちばん大きいものに変わる。残りは近くに建つので、消えるビルはない。 */
   private split(f: Folder, building: Building): void {
-    const path = branchOf(f)
+    const path = this.branchOf(f)
     if (!path) return
     const biggest = biggestPart(path.at(-1)!)!
     f.whole = null
@@ -229,7 +238,8 @@ export class CityTally {
       const shown = kind === 'locked' ? { size: 0, files: 0, newest: 0 } : { size, files: count, newest }
       const genre = kind === 'locked' ? null : mainGenre(genres, size, final ? null : building.genre)
       building.genre = genre?.name ?? null
-      found.push({ ...building, block: id, kind, name: f.name, ...shown, largest: contents(part), genre })
+      const largest = this.rules.isSealed(f.name) ? [] : contents(part)
+      found.push({ ...building, block: id, kind, name: f.name, ...shown, largest, genre })
     }
     const collect = (f: Folder): void => {
       if (f.whole) add(f.whole, f.locked ? 'locked' : f.isFile ? 'file' : 'folder', { folder: f, loose: false })
@@ -255,6 +265,41 @@ export class CityTally {
     }
     return found
   }
+
+  private folder(name: string, parent: Folder | null, isFile = false): Folder {
+    return {
+      name,
+      parent,
+      isFile,
+      place: this.rules.placeOf(name, parent?.place ?? null, [parent?.name ?? '', parent?.parent?.name ?? '']),
+      size: 0,
+      files: 0,
+      newest: 0,
+      genres: NO_GENRES,
+      own: { size: 0, count: 0, newest: 0, named: NO_ITEMS, genres: NO_GENRES },
+      children: NO_FOLDERS,
+      locked: false,
+      whole: null,
+      loose: null,
+      opened: null
+    }
+  }
+
+  /**
+   * 分ける場所までの道のり。1つがほとんどを占める間は、その中を見る。枝分かれしなければnull。
+   * 分けた棟が、何のフォルダーか分からない名前になるのを防ぐ。
+   */
+  private branchOf(f: Folder): Folder[] | null {
+    if (this.rules.isSealed(f.name)) return null
+    for (const path = [f]; ; ) {
+      const at = path.at(-1)!
+      const biggest = biggestPart(at)
+      if (!biggest) return null
+      if (partSize(biggest) < at.size * DOMINANT_SHARE) return path
+      if (biggest.loose || this.rules.isSealed(biggest.folder.name)) return null
+      path.push(biggest.folder)
+    }
+  }
 }
 
 /** フォルダーは数十万個になることがあるので、空の一覧は使い回す。足すときに、新しい一覧に替える。 */
@@ -266,46 +311,12 @@ function adopt(parent: Folder, child: Folder): void {
   else parent.children.push(child)
 }
 
-function folder(name: string, parent: Folder | null, isFile = false): Folder {
-  return {
-    name,
-    parent,
-    isFile,
-    place: placeOf(name, parent?.place ?? null, [parent?.name ?? '', parent?.parent?.name ?? '']),
-    size: 0,
-    files: 0,
-    newest: 0,
-    genres: NO_GENRES,
-    own: { size: 0, count: 0, newest: 0, named: NO_ITEMS, genres: NO_GENRES },
-    children: NO_FOLDERS,
-    locked: false,
-    whole: null,
-    loose: null,
-    opened: null
-  }
-}
-
 function biggestPart(at: Folder): Part | null {
   let biggest: Part | null = at.own.size > 0 ? { folder: at, loose: true } : null
   for (const child of at.children) {
     if (child.size > (biggest ? partSize(biggest) : 0)) biggest = { folder: child, loose: false }
   }
   return biggest
-}
-
-/**
- * 分ける場所までの道のり。1つがほとんどを占める間は、その中を見る。枝分かれしなければnull。
- * 分けた棟が、何のフォルダーか分からない名前になるのを防ぐ。
- */
-function branchOf(f: Folder): Folder[] | null {
-  for (const path = [f]; ; ) {
-    const at = path.at(-1)!
-    const biggest = biggestPart(at)
-    if (!biggest) return null
-    if (partSize(biggest) < at.size * DOMINANT_SHARE) return path
-    if (biggest.loose) return null
-    path.push(biggest.folder)
-  }
 }
 
 /** 大きい順に、決まった数まで。 */

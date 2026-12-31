@@ -5,7 +5,7 @@ import {
   type Folder,
   type FolderFiles
 } from '../../shared/city-tally'
-import { GENRES, genreOfFile, NO_GENRES } from '../../shared/city-genre'
+import { GENRES, NO_GENRES } from '../../shared/city-genre'
 import { cleanText } from '../scan/text'
 
 /** 名前と、大きさなどだけを読む窓口。ファイルの中身は開かない。テストでは差し替える。 */
@@ -162,7 +162,7 @@ export async function walk(root: string, cluster: number, tally: CityTally, io: 
           const file = await measure(join(job.path, name))
           if (!file) return
           const shown = (): string => cleanText(name) ?? UNREADABLE_NAME
-          const genre = genreOfFile(job.folder?.place ?? 'open', name, file.size)
+          const genre = tally.rules.genreOfFile(job.folder?.place ?? 'open', name, file.size)
           if (!job.folder) return tally.addRootFile(shown(), file.size, file.newest, genre)
           sum.size += file.size
           sum.count++

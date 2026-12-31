@@ -1,0 +1,165 @@
+import { describe, expect, it, vi } from 'vitest'
+import { parseSmart, readDisk, type DiskSources, type Profile } from '../../../src/main/mac/disks'
+import { listDrives, type Media } from '../../../src/main/mac/drives'
+import { decodeMounts, isRemote, type Mount } from '../../../src/main/mac/mounts'
+import { listField, parsePlist, textField } from '../../../src/main/mac/plist'
+
+const plist = (body: string): string =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n${body}\n</plist>\n`
+
+describe('設定の読み解き', () => {
+  it('表、並び、数、文字を取り出す', () => {
+    const data = parsePlist(
+      plist(`<dict>
+        <key>名前</key><string>写真 &amp; 動画 &#x1F4F7;</string>
+        <key>Size</key><integer>994610155520</integer>
+        <key>On</key><true/>
+        <key>Empty</key><string/>
+        <key>None</key><dict/>
+        <key>List</key><array><string>a</string><dict><key>b</key><real>1.5</real></dict><array/></array>
+        <key>Date</key><date>2026-12-31T00:00:00Z</date>
+      </dict>`)
+    )
+    expect(data).toEqual({
+      ...{ 名前: '写真 & 動画 📷', Size: 994610155520, On: true, Empty: '', None: {} },
+      ...{ List: ['a', { b: 1.5 }, []], Date: '2026-12-31T00:00:00Z' }
+    })
+    expect([textField(data, '名前'), textField(data, 'Size'), listField(data, 'List').length]).toEqual(['写真 & 動画 📷', null, 3])
+  })
+
+  it('途中で切れていたり、深すぎたりすれば、nullにする', () => {
+    expect(parsePlist('')).toBeNull()
+    expect(parsePlist('<plist><dict><key>a</key>')).toBeNull()
+    expect(parsePlist('<plist><dict><string>a</string></dict></plist>')).toBeNull()
+    expect(parsePlist(plist('<array>'.repeat(5000)))).toBeNull()
+  })
+
+  it('表に、もともとある名前が入っていても、混ざらない', () => {
+    expect(textField(parsePlist(plist('<dict/>')), 'toString')).toBeNull()
+    expect(textField(parsePlist(plist('<dict><key>__proto__</key><string>x</string></dict>')), 'toString')).toBeNull()
+  })
+})
+
+const mount = (device: string, folder: string, more: Partial<Mount> = {}): Mount => ({
+  ...{ device: `/dev/${device}`, folder, kind: 'apfs', isLocal: true, isHidden: false },
+  ...more
+})
+const media = (name: string, disk: number | null, label: string | null = null): Media => ({ name, disk, isDisk: name === `disk${disk}`, label })
+
+/** 内蔵SSD(0番)、外付け(4番)、ディスクイメージ(6番)のつながったMac。 */
+const MEDIA = [
+  ...[media('disk0', 0), media('disk0s2', 0), media('disk3', 0), media('disk3s1', 0, 'Sample HD'), media('disk3s1s1', 0, 'com.apple.os.update-0')],
+  ...[media('disk3s5', 0, 'Data'), media('disk4', 4), media('disk4s1', 4), media('disk4s2', 4), media('disk5', 4), media('disk5s1', 4, '写真'), media('disk5s2', 4, '動画')],
+  ...[media('disk6', null), media('disk6s1', null, 'Installer')]
+]
+
+describe('ドライブの一覧', () => {
+  it('macOS本体は、本人が付けた名前と、本人のデータの場所にする', () => {
+    const drives = listDrives(
+      [mount('disk3s5', '/System/Volumes/Data', { isHidden: true }), mount('disk3s1s1', '/'), mount('disk3s6', '/System/Volumes/VM', { isHidden: true })],
+      MEDIA
+    )
+    expect(drives).toEqual([{ name: 'Sample HD', path: '/System/Volumes/Data', disk: 0, device: 'disk3s1s1', isStartup: true }])
+  })
+
+  it('外付けの区切りごとに出し、APFSの同じ入れ物の中は1つにまとめる', () => {
+    const drives = listDrives(
+      [
+        mount('disk4s1', '/Volumes/BACKUP', { kind: 'exfat' }),
+        mount('disk4s2', '/Volumes/DATA', { kind: 'hfs' }),
+        mount('disk5s1', '/Volumes/写真'),
+        mount('disk5s2', '/Volumes/動画'),
+        mount('disk3s1s1', '/')
+      ],
+      MEDIA
+    )
+    expect(drives.map((d) => [d.name, d.disk])).toEqual([['Sample HD', 0], ['BACKUP', 4], ['DATA', 4], ['写真', 4]])
+  })
+
+  it('ディスクイメージと共有フォルダーは出さない', () => {
+    const shared = mount('', '/Volumes/share', { device: '//guest@nas/share', kind: 'smbfs', isLocal: false })
+    expect(listDrives([mount('disk6s1', '/Volumes/Installer'), shared], MEDIA)).toEqual([])
+  })
+})
+
+it('つないである場所の表を読む', () => {
+  const data = Buffer.alloc(2168 * 2)
+  data.writeUInt32LE(0x1000 | 0x100000, 64)
+  data.write('apfs', 72)
+  data.write('/Volumes/写真', 88)
+  data.write('/dev/disk5s1', 1112)
+  data.write('smbfs', 2168 + 72)
+  expect(decodeMounts(data, 1)).toEqual([
+    { device: '/dev/disk5s1', folder: '/Volumes/写真', kind: 'apfs', isLocal: true, isHidden: true }
+  ])
+  expect(decodeMounts(data, 2)[1]).toMatchObject({ kind: 'smbfs', isLocal: false })
+})
+
+it('いちばん近い場所で、共有フォルダーの中かを見分ける', () => {
+  const mounts = [mount('disk3s1s1', '/'), mount('x', '/Volumes/share', { isLocal: false })]
+  expect(isRemote('/Applications/A.app', mounts)).toBe(false)
+  expect(isRemote('/Volumes/share/A.app', mounts)).toBe(true)
+  expect(isRemote('/Volumes/shared/A.app', mounts)).toBe(false)
+  expect(isRemote('/Applications/A.app', [])).toBe(true) // 分からなければ、触らない
+})
+
+describe('ディスクの読み取り', () => {
+  const SSD: Profile = { model: 'SAMPLE SSD', kind: 'SSD', usb: false, asleep: false }
+  const setUp = (more: Partial<DiskSources> = {}) => {
+    const sources: DiskSources = {
+      profile: vi.fn(() => SSD),
+      space: vi.fn(async (drive: string) => ({ drive, free: 600, total: 1000 })),
+      smart: vi.fn(async () => parseSmart({ SMARTStatus: 'Verified' })),
+      ...more
+    }
+    return sources
+  }
+
+  it('故障の予告がないことだけを出し、「正常」とはしない。温度と寿命はnull', async () => {
+    const { status } = await readDisk(setUp(), 0, ['Sample HD'], undefined, true)
+    expect(status).toMatchObject({ model: 'SAMPLE SSD', health: 'no-warning', problem: null, temperature: null, life: null })
+    expect(status.volumes).toEqual([{ drive: 'Sample HD', free: 600, total: 1000 }])
+  })
+
+  it('予告があれば異常にし、後で読めなくなっても消さない', async () => {
+    const failing = await readDisk(setUp({ smart: async () => parseSmart({ SMARTStatus: 'Failing' }) }), 0, [], undefined, false)
+    expect(failing.status).toMatchObject({ health: 'bad', problem: 'predicted-failure' })
+    const lost = await readDisk(setUp({ smart: () => Promise.reject(new Error('返事がない')) }), 0, [], failing, false)
+    expect(lost.status).toMatchObject({ health: 'bad', problem: 'predicted-failure' })
+  })
+
+  it('対応していないものは、取得できないとする', () => {
+    expect(parseSmart({ SMARTStatus: 'Not Supported' }).health).toBe('unknown')
+    expect(parseSmart(null).health).toBe('unknown')
+  })
+
+  it('健康状態は、窓を開いている間は10分ごとにだけ調べる', async () => {
+    const sources = setUp()
+    const first = await readDisk(sources, 0, ['Sample HD'], undefined, true)
+    await readDisk(sources, 0, ['Sample HD'], first, true)
+    expect(sources.smart).toHaveBeenCalledTimes(1)
+  })
+
+  it('休止しているディスクには触れず、前に読めた値を出す', async () => {
+    const HDD: Profile = { model: 'SAMPLE HDD', kind: 'HDD', usb: true, asleep: false }
+    const before = await readDisk(setUp({ profile: () => HDD }), 4, ['BACKUP'], undefined, true)
+    const asleep = setUp({ profile: () => ({ ...HDD, asleep: true }) })
+    const { status } = await readDisk(asleep, 4, ['BACKUP'], before, true)
+    expect(status).toMatchObject({ asleep: true, health: 'no-warning', volumes: before.status.volumes })
+    expect(asleep.space).not.toHaveBeenCalled()
+    expect(asleep.smart).not.toHaveBeenCalled()
+  })
+
+  it('別のディスクに替わったら、前の値を使わない', async () => {
+    const before = await readDisk(setUp(), 0, ['Sample HD'], undefined, true)
+    const other = setUp({ profile: () => ({ ...SSD, model: 'OTHER', asleep: true, kind: null }) })
+    expect((await readDisk(other, 0, ['Sample HD'], before, true)).status).toMatchObject({ health: null, volumes: [] })
+  })
+
+  it('抜かれた後や、空きを読めないときも、止まらない', async () => {
+    const gone = setUp({ profile: () => null })
+    expect((await readDisk(gone, 4, [], undefined, true)).status.health).toBe('unknown')
+    const broken = setUp({ space: () => Promise.reject(new Error('EIO')) })
+    expect((await readDisk(broken, 0, ['Sample HD'], undefined, true)).status.volumes).toEqual([])
+  })
+})

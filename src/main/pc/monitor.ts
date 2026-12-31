@@ -12,7 +12,8 @@ export interface Sources {
   cpus(): CpuInfo[]
   memory(): MemoryUse
   counters: { read(): { diskIdle: number | null; gpuEngines: CounterItem[] | null } } | null
-  nvidia: { read(): NvidiaReading } | null
+  /** GPUの値を、直接読む口。WindowsではNVIDIAだけ。読めない値はnull。 */
+  gpu: { read(): NvidiaReading } | null
 }
 
 /** 使用率とは別の口で読む、温度とファン。読めない値はnull。 */
@@ -32,7 +33,7 @@ export function openSources(): Sources {
     cpus,
     memory: readMemory,
     counters: open('パフォーマンスカウンター', () => new PerformanceCounters()),
-    nvidia: open('NVIDIAの情報', () => new NvidiaGpu())
+    gpu: open('NVIDIAの情報', () => new NvidiaGpu())
   }
 }
 
@@ -68,7 +69,7 @@ export class PcMonitor {
     this.before = after
     const memory = sources.memory()
     const counters = sources.counters?.read()
-    const nvidia = sources.nvidia?.read()
+    const gpu = sources.gpu?.read()
     const sensors = this.readSensors()
     const idle = counters?.diskIdle ?? null
     const engines = counters?.gpuEngines ?? null
@@ -77,11 +78,11 @@ export class PcMonitor {
       cores: cpu?.cores ?? null,
       memory: memory.total > 0 ? memory : null,
       disk: idle === null ? null : Math.max(0, Math.min(100, 100 - idle)),
-      gpu: nvidia?.usage ?? (engines && gpuUsage(engines)),
+      gpu: gpu?.usage ?? (engines && gpuUsage(engines)),
       cpuTemperature: sensors?.cpuTemperature ?? null,
-      gpuTemperature: nvidia?.temperature ?? null,
-      gpuFan: nvidia?.fan ?? null,
-      gpuPower: nvidia?.power ?? null,
+      gpuTemperature: gpu?.temperature ?? null,
+      gpuFan: gpu?.fan ?? null,
+      gpuPower: gpu?.power ?? null,
       fans: sensors?.fans ?? null
     }
   }

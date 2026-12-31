@@ -89,6 +89,18 @@ export function genreOfFile(place: Place, name: string, size: number): Genre | n
   return place === 'apps' && genre !== 'game' ? 'tool' : genre
 }
 
+/** ビルの種類の決め方。フォルダーの置き方は、OSごとに違う。 */
+export interface CityRules {
+  /** aboveは、すぐ上のフォルダーで分かったこと。最上位ならnull。parentsは、すぐ上から順に並べた名前。 */
+  placeOf(name: string, above: Place | null, parents: readonly string[]): Place
+  isGameFolder(name: string, place: Place, files: readonly string[], folders: readonly string[]): boolean
+  genreOfFile(place: Place, name: string, size: number): Genre | null
+  /** どれだけ大きくても、中を分けずに1棟にするフォルダーか。 */
+  isSealed(name: string): boolean
+}
+
+export const WINDOWS_CITY: CityRules = { placeOf, isGameFolder, genreOfFile, isSealed: () => false }
+
 export const addGenres = (to: GenreSizes, more: GenreSizes): GenreSizes =>
   more === NO_GENRES ? to : to.map((size, i) => size + more[i]!)
 

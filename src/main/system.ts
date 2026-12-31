@@ -1,4 +1,4 @@
-import type { BrowserWindow, BrowserWindowConstructorOptions, NativeImage } from 'electron'
+import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron'
 import type { DiskHealth } from '../shared/disk'
 import type { Platform } from '../shared/platform'
 import type { DiskReader } from './pc/disks'
@@ -6,6 +6,7 @@ import type { HeatReading, Sources } from './pc/monitor'
 import type { ProcessSources } from './pc/processes'
 import type { Stage } from './wall/keeper'
 import type { WallHooks } from './wall/window'
+import { mac } from './mac'
 import { windows } from './windows'
 
 /** 壁紙用の窓。 */
@@ -27,6 +28,8 @@ export interface System {
   readonly platform: Platform
   /** アプリの用意ができる前に、1度だけ呼ぶ。 */
   prepare(): void
+  /** アプリの用意ができたときに、1度だけ呼ぶ。openWindowは、操作する窓を前に出す。 */
+  ready(openWindow: () => void): void
   /** 窓を出さずに、アイコンだけで始めるか。用意ができてから尋ねる。 */
   startsHidden(): boolean
   /** もう1つ開かれようとしたときに、今の窓を前に出すか。argsは、開かれようとしたほうの引数。 */
@@ -41,12 +44,12 @@ export interface System {
   dress(win: BrowserWindow): void
   /** 操作する窓を開いた。最小化のほかに、隠したり出したりする方法があれば、その知らせも伝える。 */
   windowOpened(win: BrowserWindow, onHide: () => void, onShow: () => void): void
-  /** 操作する窓を閉じた。終わる途中では呼ばない。 */
+  /** 操作する窓がなくなったか、出さずに始めた。終わる途中では呼ばない。 */
   windowClosed(): void
 
   readonly tray: {
     /** folderは、アイコンの画像の置き場所。 */
-    image(folder: string, health: DiskHealth | null): NativeImage | string
+    image(folder: string, health: DiskHealth | null): string
     /** アイコンを押したら、窓を開くか。開かなければ、メニューが出る。 */
     readonly opensOnClick: boolean
   }
@@ -71,4 +74,4 @@ export interface System {
   openPowerCheck(): () => boolean
 }
 
-export const system: System = windows
+export const system: System = process.platform === 'darwin' ? mac : windows

@@ -70,7 +70,7 @@ describe('稼働状況の読み取り', () => {
       cpus: () => [core(30 * tick, 70 * tick++)],
       memory: () => ({ used: 10, total: 16 }),
       counters: { read: () => ({ diskIdle: 95, gpuEngines: [] }) },
-      nvidia: { read: () => ({ usage: 40, temperature: 55, fan: 0, power: 80 }) },
+      gpu: { read: () => ({ usage: 40, temperature: 55, fan: 0, power: 80 }) },
       ...overrides
     }
   }
@@ -118,7 +118,7 @@ describe('稼働状況の読み取り', () => {
 
   it('使えない機能があっても、取れた値だけを知らせる', () => {
     const received: PcMetrics[] = []
-    const none = sources({ counters: null, nvidia: null })
+    const none = sources({ counters: null, gpu: null })
     new PcMonitor((m) => received.push(m), undefined, () => none).start()
     vi.advanceTimersByTime(1000)
     expect(received[0]).toMatchObject({ cpu: 30, disk: null, gpu: null, gpuTemperature: null })

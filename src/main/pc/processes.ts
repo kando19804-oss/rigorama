@@ -27,7 +27,7 @@ const BROWSERS = new Set([
 const NOT_PROGRAMS: ReadonlySet<string> = new Set(['idle', 'memory compression', 'registry', 'secure system'])
 
 /** ゲームと同じフォルダーに入る、ゲームではないもの。ゲームを配るソフトの本体と、チート対策。 */
-const NOT_GAMES = new Set([
+const NOT_GAMES: ReadonlySet<string> = new Set([
   ...['steam', 'steamservice', 'steamwebhelper', 'epicgameslauncher', 'epicwebhelper'],
   ...['epiconlineservicesuserhelper', 'riotclientservices', 'riotclientux', 'riotclientuxrender'],
   ...['battle.net', 'battle.net helper', 'agent', 'galaxyclient', 'galaxyclient helper'],
@@ -73,14 +73,15 @@ export function creatureOf(
   if (!path) return null
   const lower = path.toLowerCase()
   if (lower.startsWith(`${windows.toLowerCase()}\\`)) return 'shrimp'
-  const folders = lower.split('\\').slice(0, -1)
-  const isGame =
-    folders.some((folder) => GAME_FOLDERS.has(folder)) &&
-    !folders.some((folder) => APP_FOLDERS.has(folder)) &&
-    !NOT_GAMES.has(key) &&
-    !CRASH_REPORTER.test(key)
-  return isGame ? 'big' : 'fish'
+  return isGame(key, lower.split('\\').slice(0, -1)) ? 'big' : 'fish'
 }
+
+/** ゲームを入れる場所にある、ゲームらしいものか。名前もフォルダーも、小文字で渡す。 */
+export const isGame = (name: string, folders: readonly string[]): boolean =>
+  folders.some((folder) => GAME_FOLDERS.has(folder)) &&
+  !folders.some((folder) => APP_FOLDERS.has(folder)) &&
+  !NOT_GAMES.has(name) &&
+  !CRASH_REPORTER.test(name)
 
 /** カウンターの名前は、番号を含めてこの長さで切られる。 */
 const MAX_INSTANCE = 64

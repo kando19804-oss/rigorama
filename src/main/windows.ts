@@ -26,6 +26,7 @@ export const windows: System = {
     app.setAppUserModelId(APP_ID)
     app.setToastActivatorCLSID(TOAST_ID)
   },
+  ready() {},
   startsHidden: () => process.argv.includes(HIDDEN),
   wantsWindow: (args) => !args.includes(HIDDEN),
   isAutoStart: () => app.getLoginItemSettings(LOGIN_ITEM).executableWillLaunchAtLogin,

@@ -1,4 +1,5 @@
-// アプリのアイコン(build/icon.ico)と、通知領域のアイコン(data/tray*.ico)を描いて書き出す。
+// アプリのアイコン(build/icon.ico、build/icon.icns)と、Windowsの通知領域のアイコン(data/tray*.ico)、
+// macOSのメニューバーのアイコン(data/tray*Template.png)を描いて書き出す。
 // 使い方: npx electron scripts/make-icon.cjs
 const { app, BrowserWindow } = require('electron')
 const { writeFileSync } = require('node:fs')
@@ -35,6 +36,60 @@ function svg(size, mark = '') {
   </svg>`
 }
 
+/** macOSのアイコンの、大きさと、ファイルの中での種類の名前。@2x用は、半分の大きさのものとして使われる。 */
+const MAC_SIZES = [
+  [32, 'ic11'],
+  [64, 'ic12'],
+  [128, 'ic07'],
+  [256, 'ic13'],
+  [256, 'ic08'],
+  [512, 'ic14'],
+  [512, 'ic09'],
+  [1024, 'ic10']
+]
+/** macOSのアイコンは、周りに余白を付ける決まり。1024のうち、絵は824。 */
+const MAC_SCALE = 824 / 1024
+
+/** 余白を付けた、macOS用の絵。 */
+function macSvg(size) {
+  const inner = svg(size).replace('<svg ', `<svg x="${(256 * (1 - MAC_SCALE)) / 2}" y="${(256 * (1 - MAC_SCALE)) / 2}" `)
+    .replace(`width="${size}" height="${size}"`, `width="${256 * MAC_SCALE}" height="${256 * MAC_SCALE}"`)
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 256 256">${inner}</svg>`
+}
+
+/** メニューバーのアイコンの高さ。 */
+const MENU_SIZE = 18
+/** 色は付けられないので、形だけで見分ける。後ろの絵とは、すき間で分ける。 */
+const MENU_MARKS = {
+  '': '',
+  Caution: '<path d="M186 120L252 240H120Z"/>',
+  Bad: '<rect x="138" y="138" width="102" height="102"/>'
+}
+
+/** 3つの階だけの、1色の絵。 */
+function menuSvg(size, mark) {
+  const floor = (y) => `<path d="M128 ${y - 44}L232 ${y}L128 ${y + 44}L24 ${y}Z" stroke-width="19" stroke-linejoin="round"/>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 256 256">
+    <mask id="rest"><rect width="256" height="256" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="44" stroke-linejoin="round">${mark}</g></mask>
+    <g mask="url(#rest)" fill="none" stroke="#000">${floor(196)}${floor(128)}${floor(60)}</g>
+    <g fill="#000" stroke="#000" stroke-width="10" stroke-linejoin="round">${mark}</g>
+  </svg>`
+}
+
+/** PNGをそのまま並べた、ICNS形式のファイルにする。 */
+function toIcns(images) {
+  const parts = images.map(({ kind, png }) => {
+    const head = Buffer.alloc(8)
+    head.write(kind, 0, 'latin1')
+    head.writeUInt32BE(png.length + 8, 4)
+    return Buffer.concat([head, png])
+  })
+  const head = Buffer.alloc(8)
+  head.write('icns', 0, 'latin1')
+  head.writeUInt32BE(8 + parts.reduce((sum, part) => sum + part.length, 0), 4)
+  return Buffer.concat([head, ...parts])
+}
+
 /** PNGをそのまま並べた、ICO形式のファイルにする。 */
 function toIco(images) {
   const header = Buffer.alloc(6 + images.length * 16)
@@ -62,20 +117,21 @@ process.on('unhandledRejection', (error) => {
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false })
   await win.loadURL('data:text/html,<meta charset=utf-8>')
+  const toPng = async (picture, size) => {
+    const source = `data:image/svg+xml;base64,${Buffer.from(picture).toString('base64')}`
+    const url = await win.webContents.executeJavaScript(`(async () => {
+      const image = new Image()
+      image.src = ${JSON.stringify(source)}
+      await image.decode()
+      const canvas = Object.assign(document.createElement('canvas'), { width: ${size}, height: ${size} })
+      canvas.getContext('2d').drawImage(image, 0, 0)
+      return canvas.toDataURL('image/png')
+    })()`)
+    return Buffer.from(url.split(',')[1], 'base64')
+  }
   const draw = async (sizes, mark) => {
     const images = []
-    for (const size of sizes) {
-      const source = `data:image/svg+xml;base64,${Buffer.from(svg(size, mark)).toString('base64')}`
-      const url = await win.webContents.executeJavaScript(`(async () => {
-        const image = new Image()
-        image.src = ${JSON.stringify(source)}
-        await image.decode()
-        const canvas = Object.assign(document.createElement('canvas'), { width: ${size}, height: ${size} })
-        canvas.getContext('2d').drawImage(image, 0, 0)
-        return canvas.toDataURL('image/png')
-      })()`)
-      images.push({ size, png: Buffer.from(url.split(',')[1], 'base64') })
-    }
+    for (const size of sizes) images.push({ size, png: await toPng(svg(size, mark), size) })
     return images
   }
   const save = (file, images) => writeFileSync(join(__dirname, '..', file), toIco(images))
@@ -84,6 +140,15 @@ app.whenReady().then(async () => {
   save('data/tray.ico', await draw(TRAY_SIZES))
   for (const [name, mark] of Object.entries(MARKS)) {
     save(`data/tray-${name}.ico`, await draw(TRAY_SIZES, mark))
+  }
+  const macImages = []
+  for (const [size, kind] of MAC_SIZES) macImages.push({ kind, png: await toPng(macSvg(size), size) })
+  writeFileSync(join(__dirname, '../build/icon.icns'), toIcns(macImages))
+  for (const [name, mark] of Object.entries(MENU_MARKS)) {
+    for (const [ratio, suffix] of [[1, ''], [2, '@2x']]) {
+      const png = await toPng(menuSvg(MENU_SIZE * ratio, mark), MENU_SIZE * ratio)
+      writeFileSync(join(__dirname, `../data/tray${name}Template${suffix}.png`), png)
+    }
   }
   if (process.argv[2]) writeFileSync(process.argv[2], images[0].png)
   app.quit()

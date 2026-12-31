@@ -484,13 +484,16 @@ void app.whenReady().then(() => {
   if (!app.hasSingleInstanceLock()) return
 
   registerHandlers()
+  system.ready(openWindow)
   tray = new TrayIcon(dataFolder, system.tray, { open: openWindow, endWall, quit: () => app.quit() })
   const isHidden = system.startsHidden()
   wallLoaded = startWall(isHidden ? HIDDEN_WALL_WAIT : 0).catch((error: unknown) =>
     console.error('壁紙の準備ができない:', error)
   )
-  if (isHidden) disks.start('health', HIDDEN_START_WAIT)
-  else openWindow()
+  if (isHidden) {
+    system.windowClosed()
+    disks.start('health', HIDDEN_START_WAIT)
+  } else openWindow()
 })
 
 // 窓を閉じても、アイコンを残して動き続ける。ここで何か受け取らないと、アプリが終わる

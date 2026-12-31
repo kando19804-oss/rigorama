@@ -372,7 +372,7 @@ export class CityScreen {
       create('h2', '', name),
       create('p', '', `${model.drive.name} › ${this.names.block(block.block)}`),
       create('p', 'amount', locked ? '不明' : formatBytes(b.size)),
-      ...(locked || b.kind === 'file' ? [] : [create('p', '', `ファイル ${count(b.files)} 個`)]),
+      ...(locked || b.kind === 'file' || (b.size && !b.files) ? [] : [create('p', '', `ファイル ${count(b.files)} 個`)]),
       ...(note ? [create('p', '', note)] : []),
       ...(b.genre ? [genreNote(b.genre)] : []),
       ...(largest.length ? [create('h3', '', '中の大きいもの')] : []),
