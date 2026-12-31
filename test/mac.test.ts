@@ -187,7 +187,7 @@ describe('裏方が多すぎるとき', () => {
   const keys = (list: { key: string }[]): string => list.map(({ key }) => key).join('')
 
   it('減らすのは、Macの壁紙だけ', () => {
-    expect([backLimit(true), backLimit(false)]).toEqual([150, Infinity])
+    expect([backLimit(true), backLimit(false)]).toEqual([100, Infinity])
   })
 
   it('大きいものから上限まで選び、大きさが変わっても替えない。いなくなったら、その分だけ足す', () => {

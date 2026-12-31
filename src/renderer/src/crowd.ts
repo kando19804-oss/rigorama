@@ -4,7 +4,7 @@ import { onMac } from './os'
  * 壁紙で描く、裏方(エビやキノコ)の数の上限。macOSの裏方は600種類ほどもあり、すべて描くと、
  * ずっと映しておく壁紙には重い。壁紙では押して選べないので、減らしても困らない。
  */
-const WALL_LIMIT = 150
+const WALL_LIMIT = 100
 export const backLimit = (isWall: boolean): number => (onMac && isWall ? WALL_LIMIT : Infinity)
 
 interface Dweller {
