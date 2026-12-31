@@ -38,6 +38,11 @@ export interface DefaultRoute {
 
 /** 機器を探すのに使う、OSの標準コマンド。 */
 export interface Commands {
+  /**
+   * もう居ない機器が、pingの後でARPテーブルから消えるまでの時間(ミリ秒)。
+   * 待っても消えないOSでは0。
+   */
+  readonly arpConfirmTime: number
   /** 送り元のIPを決めて送る。 */
   ping(ip: string, source: string, signal?: AbortSignal): Promise<boolean>
   readArpTable(interfaceAddress: string): Promise<ArpEntry[]>

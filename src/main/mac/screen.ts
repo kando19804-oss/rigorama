@@ -44,3 +44,17 @@ export function openScreen(): Screen {
     isAsleep: () => isAsleep(mainDisplay()) as boolean
   }
 }
+
+/**
+ * アプリを隠したとき(⌘H)も、窓を隠さないようにする。壁紙用の窓に使う。
+ * viewは、getNativeWindowHandleで受け取った、窓の中身の場所。
+ */
+export function stayWithDesktop(view: Buffer): void {
+  const objc = koffi.load('/usr/lib/libobjc.A.dylib')
+  const nameOf = objc.func('void *sel_registerName(const char *name)')
+  const ask = objc.func('objc_msgSend', 'void *', ['uintptr', 'void *'])
+  const tell = objc.func('objc_msgSend', 'void', ['void *', 'void *', 'bool'])
+  const window = ask(view.readBigUInt64LE(), nameOf('window')) as Ref
+  if (window === null) throw new Error('窓が見つからない')
+  tell(window, nameOf('setCanHide:'), false)
+}

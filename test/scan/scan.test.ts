@@ -36,6 +36,7 @@ vi.mock('../../src/main/scan/netbios', () => ({
   }
 }))
 vi.mock('../../src/main/scan/commands', () => ({
+  arpConfirmTime: 10_000,
   ping: (ip: string, _source: string, signal: AbortSignal) => {
     fake.pinged.push(ip)
     fake.pingSignal = signal

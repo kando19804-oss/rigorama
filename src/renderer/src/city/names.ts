@@ -36,6 +36,11 @@ export class CityNames extends NameMask {
     super([...(onMac ? MAC_NAMES : WINDOWS_NAMES), REST_NAME, ROOT_BLOCK_NAME])
   }
 
+  /** Macでは、本人が付けた名前なので隠す。Windowsでは「C:」のような、どのPCにもある名前。 */
+  drive(name: string): string {
+    return onMac && this.masked ? 'ディスク' : name
+  }
+
   block({ id, name }: CityBlock): string {
     return this.show('街区', String(id), name)
   }

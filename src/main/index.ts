@@ -384,6 +384,7 @@ function openWindow(): void {
   const win = mainWindow
   if (!win) return createWindow()
   if (win.isMinimized()) win.restore()
+  system.reveal(win)
   win.focus()
 }
 

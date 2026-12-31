@@ -59,7 +59,7 @@ describe('ドライブの一覧', () => {
       [mount('disk3s5', '/System/Volumes/Data', { isHidden: true }), mount('disk3s1s1', '/'), mount('disk3s6', '/System/Volumes/VM', { isHidden: true })],
       MEDIA
     )
-    expect(drives).toEqual([{ name: 'Sample HD', path: '/System/Volumes/Data', disk: 0, device: 'disk3s1s1', isStartup: true }])
+    expect(drives).toEqual([{ name: 'Sample HD', path: '/System/Volumes/Data', disk: 0, isStartup: true }])
   })
 
   it('外付けの区切りごとに出し、APFSの同じ入れ物の中は1つにまとめる', () => {
@@ -74,6 +74,14 @@ describe('ドライブの一覧', () => {
       MEDIA
     )
     expect(drives.map((d) => [d.name, d.disk])).toEqual([['Sample HD', 0], ['BACKUP', 4], ['DATA', 4], ['写真', 4]])
+  })
+
+  it('同じ名前になったら、番号を付けて分ける', () => {
+    const drives = listDrives(
+      [mount('disk4s1', '/Volumes/Backup', { kind: 'exfat' }), mount('disk4s2', '/Users/sample/mnt/Backup', { kind: 'hfs' })],
+      MEDIA
+    )
+    expect(drives.map((d) => [d.name, d.path])).toEqual([['Backup', '/Volumes/Backup'], ['Backup (2)', '/Users/sample/mnt/Backup']])
   })
 
   it('ディスクイメージと共有フォルダーは出さない', () => {

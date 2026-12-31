@@ -3,7 +3,7 @@ import { hostname, networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { FoundBy, ScannedDevice, ScanResult } from '../../shared/scan-result'
 import type { ArpEntry } from './command'
-import { ping, readArpTable, readDefaultRoutes } from './commands'
+import { arpConfirmTime, ping, readArpTable, readDefaultRoutes } from './commands'
 import { listTargets, type ScanTarget } from './interfaces'
 import { formatIpv4, formatRange, hostsIn, inRange, parseIpv4, type Ipv4Range } from './ipv4'
 import type { VendorLookup } from './mac'
@@ -20,11 +20,6 @@ const ARP_INTERVAL = 600
 const UPDATE_INTERVAL = 300
 /** 名前の問い合わせへの返事を待つ時間(ミリ秒)。 */
 const REPLY_WAIT = 1500
-/**
- * もう居ない機器が、pingの後でARPテーブルから消えるまでの時間(ミリ秒)。
- * Windowsは5秒待ってから、1秒おきに3回尋ねて確かめる。少し余裕を足している。
- */
-const ARP_CONFIRM_TIME = 10000
 
 export async function findTargets(): Promise<ScanTarget[]> {
   const routes = await readDefaultRoutes()
@@ -136,7 +131,7 @@ export async function scan(
   let pingError: unknown = null
   const sweep = forEachLimited(hosts, PING_CONCURRENCY, signal, async (ip) => {
     if (ip === target.address) return
-    if (unconfirmed.has(ip)) confirmedAt = performance.now() + ARP_CONFIRM_TIME
+    if (unconfirmed.has(ip)) confirmedAt = performance.now() + arpConfirmTime
     try {
       if (await ping(ip, target.address, signal)) saw(ip, 'ping')
     } catch (error) {

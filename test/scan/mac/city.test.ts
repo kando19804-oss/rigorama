@@ -84,7 +84,7 @@ describe('同じ入れ物の、ほかのボリューム', () => {
         ContainerReference: 'disk3',
         Volumes: [
           ...[volume('disk3s1', 'Sample HD', 13, 'System'), volume('disk3s2', 'Preboot', 10, 'Preboot')],
-          ...[volume('disk3s5', 'Data', 120, 'Data'), volume('disk3s6', 'VM', 1, 'VM'), volume('disk3s7', '開発用', 5)]
+          ...[volume('disk3s5', 'Data', 120, 'Data'), volume('disk3s6', 'VM', 1, 'VM'), volume('disk3s7', '開発用', 5), volume('disk3s8', '試用版 - Data', 80, 'Data')]
         ]
       },
       { ContainerReference: 'disk5', Volumes: [volume('disk5s1', '写真', 40), volume('disk5s2', '動画', 60), volume('disk5s3', '空', 0)] }
@@ -92,15 +92,19 @@ describe('同じ入れ物の、ほかのボリューム', () => {
   }
 
   it('macOSが使うものは、まとめて「macOS」にする', () => {
-    expect(otherVolumes(list, 'disk3s1s1', true)).toEqual([{ name: 'macOS', size: 24 }, { name: '開発用', size: 5 }])
+    expect(otherVolumes(list, 'disk3s5')).toEqual([
+      { name: 'macOS', size: 24 },
+      { name: '開発用', size: 5 },
+      { name: '試用版 - Data', size: 80 } // もう1つのmacOSに置いた、本人のデータ
+    ])
   })
 
   it('外付けでは、調べるもののほかを出す', () => {
-    expect(otherVolumes(list, 'disk5s1', false)).toEqual([{ name: '動画', size: 60 }])
+    expect(otherVolumes(list, 'disk5s1')).toEqual([{ name: '動画', size: 60 }])
   })
 
   it('APFSでないか、読めなければ、何も出さない', () => {
-    expect(otherVolumes(list, 'disk4s1', false)).toEqual([])
-    expect(otherVolumes(null, 'disk3s1s1', true)).toEqual([])
+    expect(otherVolumes(list, 'disk4s1')).toEqual([])
+    expect(otherVolumes(null, 'disk3s5')).toEqual([])
   })
 })

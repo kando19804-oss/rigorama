@@ -20,13 +20,11 @@ export interface Media {
 }
 
 export interface Drive {
-  /** 画面に出す名前。同じ名前のものは、同時にはつながらない。 */
+  /** 画面に出す名前。重ならないようにしてあるので、見分けるのにも使う。 */
   name: string
   /** 大きさや中身を調べる場所。 */
   path: string
   disk: number
-  /** 例: disk3s5 */
-  device: string
   isStartup: boolean
 }
 
@@ -79,9 +77,17 @@ export function listDrives(mounts: readonly Mount[], media: readonly Media[]): D
     if (taken.has(place)) continue
     taken.add(place)
     const name = cleanText(isStartup ? startupName(device, media) : basename(folder)) ?? '名前のないディスク'
-    drives.push({ name, path: isStartup ? DATA : folder, disk: found.disk, device, isStartup })
+    drives.push({ name: unique(name, drives), path: isStartup ? DATA : folder, disk: found.disk, isStartup })
   }
   return drives
+}
+
+/** /Volumesのほかにつないだものは、同じ名前になることがある。 */
+function unique(name: string, taken: readonly Drive[]): string {
+  const isFree = (candidate: string): boolean => taken.every((drive) => drive.name !== candidate)
+  let candidate = name
+  for (let i = 2; !isFree(candidate); i++) candidate = `${name} (${i})`
+  return candidate
 }
 
 /** macOSは、書き換えられない写し(disk3s1s1)から起動する。本人が付けた名前は、元のほう(disk3s1)にある。 */

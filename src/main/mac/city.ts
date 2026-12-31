@@ -4,7 +4,6 @@ import { openWalkIo } from '../city/io'
 import type { WalkIo } from '../city/walk'
 import { cleanText } from '../scan/text'
 import { readCommand } from './command'
-import { readDrives } from './drives'
 import { readMounts } from './mounts'
 import { field, listField, parsePlist, textField, type Plist } from './plist'
 
@@ -42,11 +41,8 @@ export function openMacWalkIo(root: string): WalkIo {
 
 const DATA_ROLE = 'Data'
 
-/**
- * 同じ入れ物(APFSのコンテナ)の中の、ほかのボリューム。macOSが使うものは「macOS」としてまとめる。
- * deviceは、調べているドライブ。isStartupなら、その代わりに、本人のデータのボリュームを調べている。
- */
-export function otherVolumes(list: Plist | null, device: string, isStartup: boolean): { name: string; size: number }[] {
+/** 同じ入れ物(APFSのコンテナ)の中の、ほかのボリューム。macOSが使うものは「macOS」としてまとめる。deviceは、調べているもの。 */
+export function otherVolumes(list: Plist | null, device: string): { name: string; size: number }[] {
   const place = /^disk\d+/.exec(device)?.[0]
   const box = listField(list, 'Containers').find((c) => textField(c, 'ContainerReference') === place) ?? null
   let system = 0
@@ -54,20 +50,20 @@ export function otherVolumes(list: Plist | null, device: string, isStartup: bool
   for (const volume of listField(box, 'Volumes')) {
     const size = Number(field(volume, 'CapacityInUse')) || 0
     const roles = listField(volume, 'Roles')
-    const isData = roles.includes(DATA_ROLE)
-    if (isStartup ? isData : textField(volume, 'DeviceIdentifier') === device) continue
-    if (roles.length && !isData) system += size
+    if (textField(volume, 'DeviceIdentifier') === device) continue
+    // もう1つ入っているmacOSの、本人のデータは、本体とは分ける
+    if (roles.length && !roles.includes(DATA_ROLE)) system += size
     else others.push({ name: cleanText(textField(volume, 'Name')) ?? '名前のないボリューム', size })
   }
   return [...(system ? [{ name: 'macOS', size: system }] : []), ...others].filter(({ size }) => size > 0)
 }
 
 export async function readOtherVolumes(root: string): Promise<{ name: string; size: number }[]> {
-  const drive = readDrives().find((d) => d.path === root)
-  if (!drive) return []
+  const device = readMounts().find(({ folder }) => folder === root)?.device.replace('/dev/', '')
+  if (device === undefined) return []
   try {
     const list = await readCommand('/usr/sbin/diskutil', ['apfs', 'list', '-plist'], 10_000)
-    return otherVolumes(parsePlist(list), drive.device, drive.isStartup)
+    return otherVolumes(parsePlist(list), device)
   } catch (error) {
     console.warn('ほかのボリュームの大きさを読めない:', error)
     return []

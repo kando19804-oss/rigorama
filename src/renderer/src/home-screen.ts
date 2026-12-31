@@ -1,6 +1,7 @@
 import type { RigoramaApi, TargetSummary } from '../../shared/ipc'
 import type { Network } from '../../shared/network'
 import { networkKey, type SavedNetwork } from '../../shared/saved'
+import type { ScannedDevice } from '../../shared/scan-result'
 import { AloneDialog } from './alone-dialog'
 import type { Rgb } from './color'
 import { renderDetails } from './details'
@@ -252,7 +253,7 @@ export class HomeScreen {
       const { devices, warnings } = await this.api.startScan(target.id)
       session.finish(devices)
       // macOSの許可がないと、失敗にはならず、何も見つからない
-      if (onMac && devices.every((device) => device.isSelf)) this.alone.open()
+      if (onMac && isAlone(devices)) this.alone.open()
       this.shown.warnings.push(...warnings)
       void this.countNetworks()
     } catch (error) {
@@ -372,6 +373,10 @@ export class HomeScreen {
     return [...lines, ...warnings].join('　')
   }
 }
+
+/** 返事をした機器が、自分のほかに1台もないか。前に見えた記録(ARP)だけの機器は、返事をしたことにならない。 */
+export const isAlone = (devices: readonly Pick<ScannedDevice, 'isSelf' | 'foundBy'>[]): boolean =>
+  devices.every(({ isSelf, foundBy }) => isSelf || foundBy.every((by) => by === 'arp'))
 
 /** 読み上げが毎コマ走らないように、内容が変わったときだけ書き換える関数にする。 */
 function onChange<A extends unknown[]>(

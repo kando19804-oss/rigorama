@@ -6,6 +6,12 @@ import { isPingReply } from '../scan/windows'
 
 /** macOSの標準コマンドの実行と、出力の解析。 */
 
+/**
+ * macOSは、最後に何か届いてから数分の間は、機器がまだ居るかを確かめ直さない。待っても変わらないので、待たない。
+ * それより前の記録は、pingを送ると確かめ直し、返事がなければ、期限切れのままになる。
+ */
+export const arpConfirmTime = 0
+
 const PING = '/sbin/ping'
 const ARP = '/usr/sbin/arp'
 const ROUTE = '/sbin/route'

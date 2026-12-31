@@ -7,6 +7,7 @@ vi.hoisted(() => void Object.assign(globalThis, { rigorama: { platform: 'mac' } 
 import { formatBytes, formatStorage } from '../src/renderer/src/bytes'
 import { CityNames } from '../src/renderer/src/city/names'
 import { SampleWalk } from '../src/renderer/src/city/sample'
+import { isAlone } from '../src/renderer/src/home-screen'
 import { heatColor } from '../src/renderer/src/pc/heat'
 import { LaptopView } from '../src/renderer/src/pc/laptop'
 import { LivePc, powerText, readouts, SamplePc } from '../src/renderer/src/pc/model'
@@ -14,6 +15,7 @@ import { TankNames } from '../src/renderer/src/tank/names'
 import { SampleProcesses } from '../src/renderer/src/tank/sample'
 import type { CityUpdate } from '../src/shared/city'
 import type { PcMetrics } from '../src/shared/pc'
+import type { FoundBy } from '../src/shared/scan-result'
 import { MAC_PAGE, wordingFor } from '../src/shared/wording'
 
 const metrics = (more: Partial<PcMetrics> = {}): PcMetrics => ({
@@ -52,6 +54,18 @@ describe('容量の書き方', () => {
     expect(formatStorage(994_610_155_520)).toBe('994 GB')
     expect(formatStorage(2_000_000_000_000)).toBe('2.00 TB')
     expect(formatBytes(994_610_155_520)).toBe('926 GB')
+  })
+})
+
+describe('許可がないときの案内', () => {
+  const self = { isSelf: true, foundBy: ['self' as FoundBy] }
+  const other = (...foundBy: FoundBy[]) => ({ isSelf: false, foundBy })
+
+  it('返事をした機器がなければ出す。前の記録だけの機器は、返事をしたことにならない', () => {
+    expect(isAlone([self])).toBe(true)
+    expect(isAlone([self, other('arp')])).toBe(true)
+    expect(isAlone([self, other('arp'), other('arp', 'ping')])).toBe(false)
+    expect(isAlone([self, other('mdns')])).toBe(false)
   })
 })
 
@@ -182,5 +196,12 @@ describe('名前を隠す', () => {
     tank.masked = city.masked = true
     expect([tank.hides('WindowServer'), tank.hides('Codepad')]).toEqual([false, true])
     expect([city.hides('Applications'), city.hides('旅の記録')]).toEqual([false, true])
+  })
+
+  it('本人が付けたディスクの名前も隠す', () => {
+    const city = new CityNames()
+    expect(city.drive('家族の写真')).toBe('家族の写真')
+    city.masked = true
+    expect(city.drive('家族の写真')).toBe('ディスク')
   })
 })

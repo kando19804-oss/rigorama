@@ -46,6 +46,8 @@ export interface System {
   dress(win: BrowserWindow): void
   /** 操作する窓を開いた。最小化のほかに、隠したり出したりする方法があれば、その知らせも伝える。 */
   windowOpened(win: BrowserWindow, onHide: () => void, onShow: () => void): void
+  /** 前に出す前に呼ぶ。最小化のほかの方法で隠れていれば、見えるようにする。 */
+  reveal(win: BrowserWindow): void
   /** 操作する窓がなくなったか、出さずに始めた。終わる途中では呼ばない。 */
   windowClosed(): void
 

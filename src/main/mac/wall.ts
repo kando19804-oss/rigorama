@@ -5,7 +5,7 @@ import type { Insets, WallScene } from '../../shared/wallpaper'
 import type { WallScreen } from '../system'
 import { isCovered, type Area } from '../wall/cover'
 import type { WallHooks } from '../wall/window'
-import { openScreen, type Screen } from './screen'
+import { openScreen, stayWithDesktop, type Screen } from './screen'
 
 /** 隠れているかと、画面の大きさを確かめる間隔(ミリ秒)。見えたら1秒以内に描き始められるように、少し短くする。 */
 const CHECK_INTERVAL = 900
@@ -73,6 +73,11 @@ export class MacWall implements WallScreen {
     this.isReady = this.isShown = this.resting = false
     this.fitted = JSON.stringify(bounds)
     win.setIgnoreMouseEvents(true)
+    try {
+      stayWithDesktop(win.getNativeWindowHandle())
+    } catch (error) {
+      console.warn('アプリを隠したときに、壁紙も消える:', error)
+    }
     const lose = (): void => {
       if (this.win === win) this.hooks.onLost()
     }

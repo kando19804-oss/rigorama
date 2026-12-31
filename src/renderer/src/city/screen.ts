@@ -80,8 +80,8 @@ export class CityScreen {
   private early: CityUpdate | null = null
   /** 走査を始める依頼の番号。返事を待つ間に、別の街へ移ったことに気づくために使う。 */
   private request = 0
-  /** 走査を始められなかった理由。 */
-  private failure: string | null = null
+  /** 走査を始められなかったか。 */
+  private hasFailed = false
   private readonly rings = new RingWatch()
   /** 動きを減らす設定か。輪が出ないので、音も鳴らさない。 */
   private still = false
@@ -235,7 +235,8 @@ export class CityScreen {
 
   private async begin(volume: MarkedVolume, wake: boolean): Promise<void> {
     const request = ++this.request
-    this.run = this.early = this.sampleWalk = this.failure = null
+    this.run = this.early = this.sampleWalk = null
+    this.hasFailed = false
     const { drive: name } = volume
     const listed = { used: Math.max(1, volume.total - volume.free), total: volume.total }
     const open = ({ used, total } = listed): void => {
@@ -276,7 +277,7 @@ export class CityScreen {
       this.requested = false
       open()
       this.model?.stop()
-      this.failure = `${name} を調べられませんでした`
+      this.hasFailed = true
     }
   }
 
@@ -301,6 +302,7 @@ export class CityScreen {
 
   private showText(model: CityModel): void {
     const { drive, state } = model
+    const name = this.names.drive(drive.name)
     const finished = state === 'done' && model.settledAt !== null
     element('city-size').textContent = finished
       ? `使用 ${formatStorage(drive.used)}`
@@ -311,15 +313,15 @@ export class CityScreen {
     const { size } = model.counted
     const missing = Math.max(0, drive.used - size)
     const notes = {
-      scanning: `${drive.name} を調べています`,
+      scanning: `${name} を調べています`,
       done: finished
-        ? `${drive.name} ${formatStorage(drive.total)} のうち。${formatStorage(missing)} は、読めなかった分など`
-        : `${drive.name} を調べています`,
-      stopped: `${drive.name} 途中でやめました。ここまでに数えた分だけを出しています`,
-      lost: `${drive.name} が見つからなくなりました。ここまでに数えた分だけを出しています`,
-      failed: `${drive.name} の途中で、調べられなくなりました。ここまでに数えた分だけを出しています`
+        ? `${name} ${formatStorage(drive.total)} のうち。${formatStorage(missing)} は、読めなかった分など`
+        : `${name} を調べています`,
+      stopped: `${name} 途中でやめました。ここまでに数えた分だけを出しています`,
+      lost: `${name} が見つからなくなりました。ここまでに数えた分だけを出しています`,
+      failed: `${name} の途中で、調べられなくなりました。ここまでに数えた分だけを出しています`
     }
-    const note = this.failure ?? notes[state]
+    const note = this.hasFailed ? `${name} を調べられませんでした` : notes[state]
     if (this.note.textContent !== note) this.note.textContent = note // 読み上げを、変わったときだけにする
 
     if (this.isOpen) this.headBottom = this.note.parentElement!.getBoundingClientRect().bottom + 8
@@ -363,14 +365,15 @@ export class CityScreen {
     const name = this.names.building(b)
     const largest = b.largest.map(({ name, size }, i) => ({ name: this.names.item(name, i), size }))
     const locked = b.kind === 'locked'
-    const key = JSON.stringify([name, b.size, b.files, largest, b.genre])
+    const place = `${this.names.drive(model.drive.name)} › ${this.names.block(block.block)}`
+    const key = JSON.stringify([name, place, b.size, b.files, largest, b.genre])
     if (key === this.shownDetail) return
     this.shownDetail = key
     const note = KIND_NOTES[b.kind]
     const most = largest[0]?.size || 1
     element('city-facts').replaceChildren(
       create('h2', '', name),
-      create('p', '', `${model.drive.name} › ${this.names.block(block.block)}`),
+      create('p', '', place),
       create('p', 'amount', locked ? '不明' : formatStorage(b.size)),
       ...(locked || b.kind === 'file' || (b.size && !b.files) ? [] : [create('p', '', `ファイル ${count(b.files)} 個`)]),
       ...(note ? [create('p', '', note)] : []),

@@ -92,6 +92,11 @@ export const mac: System = {
     win.on('hide', onHide)
     win.on('show', onShow)
   },
+  reveal(win) {
+    if (win.isVisible()) return
+    app.show()
+    win.show()
+  },
   // メニューバーのアイコンだけにする
   windowClosed: () => app.dock?.hide(),
 

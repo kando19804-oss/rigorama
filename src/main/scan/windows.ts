@@ -8,6 +8,9 @@ import { formatMac } from './mac'
  * 見出しや説明は言語によって変わるので、数字とアドレスの並びだけを手がかりにする。
  */
 
+/** Windowsは5秒待ってから、1秒おきに3回尋ねて確かめる。少し余裕を足している。 */
+export const arpConfirmTime = 10_000
+
 const IP = String.raw`(\d{1,3}(?:\.\d{1,3}){3})`
 
 export const run = (command: string, args: string[], timeout: number, signal?: AbortSignal): Promise<string> =>

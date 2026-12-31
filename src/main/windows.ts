@@ -38,6 +38,7 @@ export const windows: System = {
     if (app.isPackaged) win.removeMenu()
   },
   windowOpened() {},
+  reveal() {},
   windowClosed() {},
 
   tray: {
