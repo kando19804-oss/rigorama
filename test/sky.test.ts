@@ -6,7 +6,6 @@ import { SkyReplay } from '../src/renderer/src/sky/replay'
 import { frameOf, MAX_DOTS, shapeOf } from '../src/renderer/src/sky/shape'
 import { SkySpace } from '../src/renderer/src/sky/space'
 import {
-  clockText,
   MAX_CLEAR,
   PAUSE,
   planTrail,
@@ -14,7 +13,6 @@ import {
   REWIND,
   separate,
   showingAt,
-  spanText,
   TURN,
   type TrailSource
 } from '../src/renderer/src/sky/trail'
@@ -22,6 +20,7 @@ import type { App } from '../src/renderer/src/tank/creature'
 import { seeded } from '../src/renderer/src/tank/dice'
 import { MAX_SHOWN } from '../src/renderer/src/tank/roster'
 import { SampleProcesses } from '../src/renderer/src/tank/sample'
+import { clockText, spanText, startText } from '../src/renderer/src/tank/since'
 import type { Creature, ProcessStatus } from '../src/shared/processes'
 
 const MB = 2 ** 20
@@ -128,6 +127,22 @@ describe('星座の場所', () => {
     for (const { u, v, home } of model.figures.values()) expect(Math.hypot(u - home.u, v - home.v)).toBeLessThan(0.01)
   })
 
+  it('灯った後にプロセスが増えても、一覧、山、メニューに重ならない', () => {
+    for (let n = 0; n < 40; n++) {
+      const list = (count: number) => many(count, (i) => process(i, `app${n}`))
+      const model = openSky(list(2))
+      const figure = figureOf(model, `app${n}`)
+      const { left, right, top, bottom } = model.space.clear
+      for (const count of [6, 20]) {
+        run(model, list(count), 4)
+        for (let i = 0; i < count; i++) {
+          const [x, y] = model.dotAt(figure, i)
+          expect([x > left - 1, x < right + 1, y > top - 1, y < bottom + 1]).toEqual([true, true, true, true])
+        }
+      }
+    }
+  })
+
   it('ゲームは、空けてある所に出て、いくつあっても重ならない', () => {
     const space = spaceOf()
     const taken: Taken[] = []
@@ -219,6 +234,9 @@ describe('オーロラ', () => {
     feed(watch, 0, 60)
     watch.forget()
     expect(feed(watch, 90, 10)).toBe(true)
+    expect(feed(watch, null, 5)).toBe(true) // 少し読めないだけなら、そのまま
+    expect(feed(watch, null, 5)).toBe(false) // 読めなくなったら、出したままにしない
+    expect(feed(watch, 90, 10)).toBe(true)
   })
 
   it('見本では、ゲームを始めると、10秒ほどで出る', () => {
@@ -263,14 +281,15 @@ describe('今日の軌跡', () => {
     expect(six!.hours * TURN).toBeCloseTo(Math.PI / 2)
     const long = plan([source('a', 70), source('b', 30), source('c', 3)], 76)
     expect([long.span, long.signedIn]).toEqual([24, 76])
-    expect(long.lines.map(({ hours, late }) => [hours, late])).toEqual([[24, false], [24, false], [3, true]])
+    // 途中で切った線の始まりは、始めた時刻ではない
+    expect(long.lines.map(({ hours, late, cut }) => [hours, late, cut])).toEqual([[24, false, true], [24, false, true], [3, true, false]])
     expect(24 * TURN).toBeCloseTo(Math.PI * 2)
   })
 
   it('後から始めたものだけに、時刻を添える。Windowsと一緒に始まったものは、数分遅れていても添えない', () => {
     const { lines } = plan([source('a', 6), source('b', 5.95), source('c', 5.8), source('d', 9)], 6)
     expect(lines.map(({ late }) => late)).toEqual([false, false, true, false])
-    expect(lines[3]!.hours).toBe(6) // サインインより前から動いていても、空が回った分まで
+    expect([lines[3]!.hours, lines[3]!.cut]).toEqual([6, true]) // サインインより前から動いていても、空が回った分まで
   })
 
   it('くっきり描くのは、メモリの多い12個と、後から始めた大きなもの。合わせて20個まで', () => {
@@ -284,7 +303,7 @@ describe('今日の軌跡', () => {
 
   it('長さを読めないものには線を引かず、サインインを読めなければ、いちばん長いものに合わせる', () => {
     expect(plan([source('a', null), source('b', 2)], 6).lines.map((line) => line.app.name)).toEqual(['b'])
-    expect([plan([source('a', 5), source('b', 2)], null).span, plan([], null).span]).toEqual([5, 0])
+    expect([plan([source('a', 5), source('b', 2)], null), plan([], null)].map(({ span, signedIn }) => [span, signedIn])).toEqual([[5, null], [0, null]])
   })
 
   it('巻き戻し、早送りして、今の時刻でぴったり止まる', () => {
@@ -305,6 +324,7 @@ describe('今日の軌跡', () => {
   it('時刻と長さの書き方', () => {
     expect([clockText(now, 0), clockText(now, 7.5), clockText(now, 21)]).toEqual(['21:30', '14:00', '0:30'])
     expect([0.1, 7, 7.2, 23.99, 24, 76].map(spanText)).toEqual(['6分', '7時間', '7時間12分', '23時間59分', '1日', '3日と4時間'])
+    expect([startText(now, 7.5), startText(now, 22), startText(now, 76)]).toEqual(['14:00', '1月1日 23:30', '12月30日 17:30'])
   })
 
   it('輪が近すぎれば、並びの順を変えずに、少しずつ離す', () => {
@@ -350,7 +370,7 @@ describe('軌跡を見せる流れ', () => {
     expect([replay.shown, replay.rings.length]).toEqual([0, 0])
   })
 
-  it('写真は押したときのまま。後から始まったものは出ず、終わったものは残る。窓の大きさには合わせる', () => {
+  it('写真は押したときのまま。後から始まったものは出ず、終わったものは残る。どちらも、窓の大きさに合わせる', () => {
     const [model, replay] = [openSky(list), new SkyReplay()]
     replay.start(model, true)
     const before = replay.rings.map(({ radius }) => radius)
@@ -360,8 +380,54 @@ describe('軌跡を見せる流れ', () => {
     model.space.resize(1920, 1040)
     model.step(1 / 30)
     replay.step(0.1, true)
-    expect(replay.rings[0]!.radius).not.toBe(before[0])
-    expect(replay.rings[1]!.radius).toBe(before[1])
+    replay.rings.forEach(({ radius }, i) => expect(radius).not.toBe(before[i]))
+    model.space.resize(1280, 800)
+    model.step(1 / 30)
+    replay.step(0.1, true)
+    expect(replay.rings[1]!.radius).toBeCloseTo(before[1]!, 0)
+  })
+
+  it('いつやめても、始め直しても、空は急に飛ばない', () => {
+    const [model, replay] = [openSky(list), new SkyReplay()]
+    const glide = (seconds: number): void => {
+      for (let i = 0; i < seconds * 60; i++) {
+        const before = replay.ago
+        replay.step(1 / 60, false)
+        expect(Math.abs(replay.ago - before)).toBeLessThan(0.6)
+      }
+    }
+    for (const wait of [1, 1.5, 4]) {
+      replay.start(model, false)
+      glide(wait)
+      expect(replay.ago).toBeGreaterThan(1)
+      replay.stop()
+      glide(0.1)
+      expect(replay.ago).toBeGreaterThan(0.5)
+      replay.start(model, false) // 戻る途中で押したら、続きから巻き戻す
+      glide(0.2)
+      replay.stop()
+      glide(3)
+      expect([replay.ago, replay.shown, replay.rings]).toEqual([0, 0, []])
+    }
+  })
+
+  it('サインインの時刻を読めなければ、サインインからの長さを書かない', () => {
+    const model = openSky(list)
+    model.signedIn = null
+    const replay = new SkyReplay()
+    replay.start(model, false)
+    steps(replay, 1)
+    expect(replay.caption!.note).toBe('')
+    steps(replay, 14)
+    expect(replay.caption!.note).toBe('今日の軌跡　6時間')
+  })
+
+  it('24時間を超えていたら、直近の24時間だけを見せる', () => {
+    const model = openSky(list)
+    model.signedIn = 76 * HOUR
+    const replay = new SkyReplay()
+    replay.start(model, true)
+    expect(replay.caption!.note).toBe('直近の24時間　サインインから3日と4時間')
   })
 
   it('見せている途中でやめても、すぐにもう一度始められる', () => {

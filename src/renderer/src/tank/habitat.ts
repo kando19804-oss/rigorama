@@ -60,6 +60,8 @@ export interface Habitat {
   readonly icons: RowIcons
   readonly view: HabitatView
   readonly replay?: Replay
+  /** 選んだときの欄に、始めた時刻と、動いている長さも出すか。 */
+  readonly tellsAge?: boolean
   /** 開くたびに作り直す。窓の大きさを、viewに伝えてから呼ぶ。 */
   newModel(): Census
   /** いくつかのプロセスを、まとめて見せているときの説明。 */

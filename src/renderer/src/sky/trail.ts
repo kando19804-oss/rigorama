@@ -23,6 +23,8 @@ export interface TrailLine {
   hours: number
   /** 後から始めたか。始めた時刻を添える。 */
   late: boolean
+  /** 見せる長さより前から動いていて、線の始まりが、始めた時刻ではないか。 */
+  cut: boolean
   /** くっきり描くか。 */
   clear: boolean
   /** 線の太さを決める、メモリ(バイト)。 */
@@ -32,9 +34,9 @@ export interface TrailLine {
 export interface Trail {
   /** 押した時刻。 */
   now: Date
-  /** 見せる長さ(時間)と、サインインしてからの長さ(時間)。 */
+  /** 見せる長さ(時間)と、サインインしてからの長さ(時間)。読めなければnull。 */
   span: number
-  signedIn: number
+  signedIn: number | null
   lines: TrailLine[]
 }
 
@@ -54,21 +56,21 @@ export function planTrail(sources: readonly TrailSource[], signedIn: number | nu
   const all = known
     .map(({ key, app, age }) => ({
       ...{ key, app, memory: app.memory, clear: false },
-      ...{ hours: Math.min(span, age), late: age < Math.min(DAY, since - LATE) }
+      ...{ hours: Math.min(span, age), late: age < Math.min(DAY, since - LATE), cut: age > span }
     }))
     .sort((a, b) => b.memory - a.memory || (a.key < b.key ? -1 : 1))
   const chosen = [...all.slice(0, CLEAR), ...all.slice(CLEAR).filter((line) => line.late && line.memory > heavy)]
   for (const line of chosen.slice(0, MAX_CLEAR)) line.clear = true
-  return { now, span, signedIn: since, lines: all }
+  return { now, span, signedIn: signedIn === null ? null : since, lines: all }
 }
 
 export type Stage = 'rewind' | 'play' | 'photo'
 
-/** 押してからの時間(秒)に、何時間前の空を見せるか。 */
-export function showingAt(time: number, span: number): { stage: Stage; ago: number } {
+/** 押してからの時間(秒)に、何時間前の空を見せるか。fromは、巻き戻し始めたときに見せていた空。 */
+export function showingAt(time: number, span: number, from = 0): { stage: Stage; ago: number } {
   if (time < REWIND) {
     const t = time / REWIND
-    return { stage: 'rewind', ago: span * t * t * (3 - 2 * t) }
+    return { stage: 'rewind', ago: from + (span - from) * t * t * (3 - 2 * t) }
   }
   const t = Math.max(0, (time - REWIND - PAUSE) / PLAY)
   return t < 1 ? { stage: 'play', ago: span * (1 - eased(t)) } : { stage: 'photo', ago: 0 }
@@ -76,20 +78,6 @@ export function showingAt(time: number, span: number): { stage: Stage; ago: numb
 
 /** 始めと終わりをゆっくりにする。サインインの直後に多くが始まるので、始めは特にゆっくりにする。 */
 const eased = (t: number): number => (t < 0.5 ? 2.1 * t * t : 1 - 0.475 * ((1 - t) / 0.5) ** 1.9)
-
-/** ago時間前の時刻。「9:05」の形。 */
-export function clockText(now: Date, ago: number): string {
-  const at = new Date(now.getTime() - ago * 3600_000)
-  return `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`
-}
-
-/** 「3日と4時間」「7時間12分」「8分」の形。 */
-export function spanText(hours: number): string {
-  const minutes = Math.floor(hours * 60 + 1e-6)
-  const [h, m] = [Math.floor(minutes / 60), minutes % 60]
-  if (h >= DAY) return `${Math.floor(h / DAY)}日${h % DAY ? `と${h % DAY}時間` : ''}`
-  return h ? `${h}時間${m ? `${m}分` : ''}` : `${m}分`
-}
 
 /** 輪の大きさを、間がgap以上になるまで、少しずつずらす。並びの順は変えない。 */
 export function separate(rings: readonly number[], gap: number): number[] {

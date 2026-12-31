@@ -1532,7 +1532,8 @@ legend {
   transition: opacity 1.6s;
 }
 
-.in-tank.quiet header button {
+.in-tank.quiet header button,
+.in-tank.quiet #replay {
   pointer-events: none;
 }
 

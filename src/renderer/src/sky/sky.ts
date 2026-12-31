@@ -25,6 +25,7 @@ export function openSky(canvas: HTMLCanvasElement, names: TankNames, isWall = fa
     },
     view: new SkyView(canvas, space, names, replay, isWall),
     replay,
+    tellsAge: true,
     newModel: () => new SkyModel(space),
     bundleNote: (count, kind) => `${count}個のプロセスを、1つの${SHAPES[kind]}にまとめています`
   }

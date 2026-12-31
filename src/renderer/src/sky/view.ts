@@ -5,6 +5,7 @@ import type { App } from '../tank/creature'
 import { approach } from '../tank/dice'
 import type { ClearRange, HabitatView } from '../tank/habitat'
 import type { TankNames } from '../tank/names'
+import { clockText } from '../tank/since'
 import { Tags } from '../tank/tags'
 import { Backdrop, DUST } from './backdrop'
 import { Curtain } from './curtain'
@@ -12,7 +13,7 @@ import { HEAD, meteorAt, type Figure, type Light, type Meteor, type SkyModel, ty
 import { noise } from './noise'
 import type { Ring, SkyReplay } from './replay'
 import { bandAt, FIELD, type SkySpace } from './space'
-import { clockText, TURN } from './trail'
+import { TURN } from './trail'
 
 const FONT = '"IBM Plex Sans JP", system-ui, sans-serif'
 const WHITE: Rgb = [255, 255, 255]
@@ -62,8 +63,9 @@ export class SkyView implements HabitatView {
   private still = false
   /** 目立たせるアプリ。いなければnull。 */
   private focus: App | null = null
-  /** 薄く添える名前の濃さ(0〜1)。 */
+  /** 薄く添える名前の濃さと、オーロラを薄める割合(0〜1)。 */
   private naming: number
+  private veil = 1
   private model: SkyModel | null = null
 
   constructor(
@@ -105,6 +107,9 @@ export class SkyView implements HabitatView {
     this.drawnAt = model.time
     this.backdrop.prepare(this.ratio, still ? Infinity : performance.now() + PAINT_TIME)
     this.fitSky(sky)
+    // 早送りの間は、昔のGPUの忙しさが分からないので、オーロラを出さない。写真では、線が見えるように薄くする
+    const veil = !replay.isOn ? 1 : replay.stage === 'photo' ? 0.5 : 0
+    this.veil = still ? veil : approach(this.veil, veil, veil ? 0.8 : 2.5, seconds)
     this.focus = this.chosen?.app ?? (this.hovered && model.dwellersOf(this.hovered.key).length ? this.hovered : null)
 
     this.paintSky(model)
@@ -114,7 +119,7 @@ export class SkyView implements HabitatView {
     g.drawImage(sky.canvas, 0, 0, width, horizon)
     this.lake(model, width, height, horizon)
 
-    const isPlain = !replay.isOn && !replay.shown
+    const isPlain = !replay.isOn && !replay.shown && !replay.ago
     this.naming = still ? Number(!this.isQuiet) : approach(this.naming, this.isQuiet ? 0 : 1, 2, seconds)
     if (isPlain) {
       this.faintNames(model)
@@ -129,6 +134,7 @@ export class SkyView implements HabitatView {
       const ring = this.ringAt(x, y)
       return ring && (model.figures.get(ring.line.key) ?? null)
     }
+    if (replay.ago) return null // 空が戻る途中
     let best: Light | null = null
     let near = TOUCH
     for (const figure of model.figures.values()) {
@@ -172,8 +178,7 @@ export class SkyView implements HabitatView {
     const { sky: g, replay, space, backdrop } = this
     const turn = replay.ago * TURN
     const { shown } = replay
-    // 早送りの間は、昔のGPUの忙しさが分からないので、オーロラを出さない
-    const power = model.glow * (replay.isOn && replay.stage !== 'photo' ? 0 : 1 - shown * 0.5)
+    const power = model.glow * this.veil
     g.globalAlpha = 1
     g.globalCompositeOperation = 'source-over'
     backdrop.drawAir(g)
@@ -189,7 +194,8 @@ export class SkyView implements HabitatView {
       else this.figure(g, one, turn, back)
     }
     if (shown) this.heads(g, shown)
-    for (const meteor of model.meteors) this.meteor(g, meteor)
+    // 写真は、押したときのまま変えない
+    if (!replay.isOn) for (const meteor of model.meteors) this.meteor(g, meteor)
     g.globalAlpha = 1
     g.globalCompositeOperation = 'source-over'
     backdrop.drawGround(g)
@@ -477,6 +483,8 @@ export class SkyView implements HabitatView {
   }
 
   private ringAt(x: number, y: number): Ring | null {
+    const { ago, stage } = this.replay
+    if (stage === 'rewind') return null
     const { pole } = this.space
     const [radius, angle] = [Math.hypot(x - pole.x, y - pole.y), Math.atan2(y - pole.y, x - pole.x)]
     let best: Ring | null = null
@@ -484,9 +492,10 @@ export class SkyView implements HabitatView {
     for (const ring of this.replay.rings) {
       const away = Math.abs(ring.radius - radius)
       if (!ring.line.clear || away >= near) continue
-      const turn = (((angle - ring.angle) % CIRCLE) + CIRCLE) % CIRCLE
+      const turn = (((angle - ring.angle - ago * TURN) % CIRCLE) + CIRCLE) % CIRCLE
+      if (ring.line.hours <= ago) continue // まだ灯っていない
       const slack = TOUCH_LINE / Math.max(1, ring.radius)
-      if (turn > ring.line.hours * TURN + slack && turn < CIRCLE - slack) continue
+      if (turn > (ring.line.hours - ago) * TURN + slack && turn < CIRCLE - slack) continue
       near = away
       best = ring
     }
@@ -591,7 +600,7 @@ export class SkyView implements HabitatView {
       put(text, angle, radius, rgba(mix(line.app.look.color, WHITE, 0.72), 1), `600 13px ${FONT}`, Boolean(only))
     }
     for (const { line, radius, angle } of lines) {
-      if (!line.late && !only) continue
+      if (line.cut || (!line.late && !only)) continue
       put(clockText(trail.now, line.hours), angle + line.hours * TURN, radius, 'rgb(190,215,220)', `400 12px ${FONT}`, Boolean(only))
     }
     g.globalAlpha = 1

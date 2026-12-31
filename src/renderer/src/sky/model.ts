@@ -46,8 +46,9 @@ export interface Figure extends Shining {
   dots: readonly Dot[]
   /** 星ごとの明るさ(0〜1)。プロセスの数が変わると、少しずつ灯り、消える。 */
   lit: number[]
-  /** 場所を決めたときの、星座の真ん中と広さ。 */
+  /** 場所を決めたときの、星座の真ん中と広さと、星の数。 */
   frame: Frame
+  placedFor: number
   heavy: boolean
   /** 真ん中の位置。置ける範囲の中の割合で持つ。homeへ、少しずつ近づく。 */
   u: number
@@ -110,6 +111,7 @@ export class SkyModel extends Roster<Light> {
     super.receive(processes, quietly, missed, pc)
     this.signedIn = pc.signedIn
     if (wasEmpty && this.figures.size > 1) this.layOut(true) // 大きいものから置き直す
+    for (const figure of this.figures.values()) this.keepInside(figure, quietly)
     if (missed) this.aurora.forget()
     this.aurora.update(pc.gpu)
     if (!quietly) return
@@ -162,7 +164,7 @@ export class SkyModel extends Roster<Light> {
     }
     const dots = shapeOf(plain, kind)
     const figure: Figure = {
-      ...{ ...common, type: 'figure', dots, frame: frameOf(dots, app.count), heavy: isHeavy(app) },
+      ...{ ...common, type: 'figure', dots, frame: frameOf(dots, app.count), placedFor: app.count, heavy: isHeavy(app) },
       ...{ lit: dots.map((_, i) => (i < app.count ? 1 : 0)), u: 0, v: 0, home: { u: 0, v: 0 } }
     }
     this.settle(figure, [...this.figures.values()].map((other) => this.taken(other)), true)
@@ -207,12 +209,43 @@ export class SkyModel extends Roster<Light> {
     this.unsettled = 0
     this.laidOut++
     const taken: Taken[] = []
+    for (const figure of this.figures.values()) this.refit(figure)
     const rank = ({ app, frame }: Figure): number => (app.kind === 'big' ? Infinity : frame.reach)
     const all = [...this.figures.values()].sort((a, b) => (rank(a) === rank(b) ? (a.key < b.key ? -1 : 1) : rank(b) - rank(a)))
     for (const figure of all) {
       this.settle(figure, taken, now)
       taken.push(this.taken(figure))
     }
+  }
+
+  /** プロセスが増えて、星座が一覧や山に重なったら、はみ出した分だけ動かす。 */
+  private keepInside(figure: Figure, now: boolean): void {
+    const { app, dots } = figure
+    if (figure.placedFor === app.count || app.count < 2) return
+    figure.placedFor = app.count
+    const spots = dots.slice(0, app.count).map((_, i) => this.dotAt(figure, i, figure.home))
+    const { left, right, top, bottom } = this.space.clear
+    const over = (values: number[], from: number, to: number): number => {
+      const [low, high] = [Math.min(...values), Math.max(...values)]
+      return low < from ? from - low : Math.min(0, to - high)
+    }
+    const [x, y] = this.space.toScreen(figure.home.u, figure.home.v)
+    const [dx, dy] = [over(spots.map((spot) => spot[0]), left, right), over(spots.map((spot) => spot[1]), top, bottom)]
+    if (!dx && !dy) return
+    const [u, v] = this.space.toShare(x + dx, y + dy)
+    figure.home = { u, v }
+    this.laidOut++
+    if (now) Object.assign(figure, figure.home)
+  }
+
+  /** 今の星の数に、真ん中を合わせ直す。見えている場所は変えない。 */
+  private refit(figure: Figure): void {
+    const { scale } = this.space
+    const [x, y] = this.dotAt(figure, HEAD)
+    const frame = frameOf(figure.dots, figure.app.count)
+    const { x: hx, y: hy } = figure.dots[HEAD]!
+    const [u, v] = this.space.toShare(x - (hx - frame.x) * scale, y - (hy - frame.y) * scale)
+    Object.assign(figure, { frame, u, v, placedFor: figure.app.count })
   }
 
   private settle(figure: Figure, taken: readonly Taken[], now: boolean): void {

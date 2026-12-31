@@ -20,8 +20,10 @@ import type { ClearRange, Habitat } from './habitat'
 import { AppList, PANEL_ROOM } from './list'
 import { TankNames } from './names'
 import { QuietTimer } from './quiet'
+import { oldest } from './roster'
 import { cpuShare } from './rows'
 import { sampleDetail, SampleProcesses, TANK_SCENES } from './sample'
+import { spanText, startText } from './since'
 import { adviceFor } from './worry'
 
 /** PCの画面に重ねて出すのにかける時間(秒)。 */
@@ -459,6 +461,7 @@ export class AppsScreen {
     const together = members.length > 1
     const others = app.count > members.length
     const worry = this.model?.worryOf(chosen)
+    const age = oldest(members)
     refresh(element('tank-facts'), [
       create('h2', '', this.names.app(app)),
       ...line(detail.description, 'description'),
@@ -468,7 +471,13 @@ export class AppsScreen {
         'dl',
         '',
         value('メモリ', formatBytes(memory)),
-        value('CPU', cpu === null ? UNAVAILABLE : cpuShare(cpu, this.pc.cores))
+        value('CPU', cpu === null ? UNAVAILABLE : cpuShare(cpu, this.pc.cores)),
+        ...(this.habitat.tellsAge
+          ? [
+              value('始めた時刻', age === null ? UNAVAILABLE : startText(new Date(), age / 3600)),
+              value('動いている長さ', age === null ? UNAVAILABLE : spanText(age / 3600))
+            ]
+          : [])
       ),
       ...line(KIND_LABELS[app.kind]),
       ...line(together ? this.habitat.bundleNote(members.length, app.kind) : null),

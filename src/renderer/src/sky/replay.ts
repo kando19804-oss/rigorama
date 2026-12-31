@@ -1,8 +1,9 @@
 import type { Census } from '../tank/census'
 import { approach } from '../tank/dice'
 import type { Replay, ReplayCaption } from '../tank/habitat'
+import { clockText, spanText } from '../tank/since'
 import { ageOfFigure, HEAD, HEAVY, type SkyModel } from './model'
-import { clockText, planTrail, separate, showingAt, spanText, type Stage, type Trail, type TrailLine } from './trail'
+import { DAY, planTrail, separate, showingAt, type Stage, type Trail, type TrailLine } from './trail'
 
 /** くっきり描く線どうしの間(拡大率が1のときのピクセル)。 */
 const RING_GAP = 9
@@ -33,7 +34,11 @@ export class SkyReplay implements Replay {
   /** 線の場所を決めるたびに増える。 */
   version = 0
   rings: Ring[] = []
+  /** 線の先の場所(置ける範囲の中の割合)。見ている間に終わったものの線も、窓の大きさに合わせる。 */
+  private heads = new Map<string, readonly [u: number, v: number]>()
   private time = 0
+  /** 巻き戻し始めたときに見せていた空。戻る途中で押しても、続きから巻き戻す。 */
+  private from = 0
   private model: SkyModel | null = null
   private laidOut = -1
 
@@ -46,7 +51,9 @@ export class SkyReplay implements Replay {
     const sources = [...this.model.figures.values()].map((figure) => ({ key: figure.key, app: figure.app, age: ageOfFigure(figure) }))
     this.trail = planTrail(sources, this.model.signedIn, HEAVY, new Date())
     this.time = still ? Infinity : 0
+    this.from = this.ago
     this.named = 0
+    this.heads.clear()
     this.locate()
     this.step(0, still)
   }
@@ -57,6 +64,7 @@ export class SkyReplay implements Replay {
     if (!now) return
     this.ago = this.shown = this.named = 0
     this.rings = []
+    this.heads.clear()
     this.model = null
   }
 
@@ -67,11 +75,11 @@ export class SkyReplay implements Replay {
       this.ago = this.ago < 0.002 ? 0 : ease(this.ago, 0, 5)
       this.shown = this.shown < 0.01 ? 0 : ease(this.shown, 0, 2.6)
       this.named = 0
-      if (!this.shown && this.rings.length) this.stop(true)
+      if (!this.shown && !this.ago && this.model) this.stop(true)
       return
     }
     this.time += seconds
-    const { stage, ago } = showingAt(this.time, trail.span)
+    const { stage, ago } = showingAt(this.time, trail.span, this.from)
     this.stage = stage
     this.ago = ago
     this.shown = ease(this.shown, stage === 'rewind' ? 0 : 1, 6)
@@ -88,12 +96,9 @@ export class SkyReplay implements Replay {
     const { trail, ago, stage } = this
     if (!trail) return null
     const { now, span, signedIn } = trail
-    const note =
-      stage !== 'photo'
-        ? `サインインから ${spanText(signedIn - ago)}`
-        : signedIn > span
-          ? `直近の24時間　サインインから${spanText(signedIn)}`
-          : `今日の軌跡　${spanText(span)}`
+    const isDay = span === DAY
+    const since = signedIn === null ? '' : `サインインから${spanText(signedIn - ago)}`
+    const note = stage !== 'photo' ? since : isDay ? `直近の24時間　${since}`.trim() : `今日の軌跡　${spanText(span)}`
     return { time: clockText(now, ago), note, guide: GUIDES[stage] }
   }
 
@@ -103,12 +108,16 @@ export class SkyReplay implements Replay {
     if (!model || !trail) return
     this.laidOut = model.laidOut
     this.version++
-    const { pole, scale } = model.space
+    const { space } = model
+    const { pole, scale } = space
+    for (const { key } of trail.lines) {
+      const figure = model.figures.get(key)
+      if (figure) this.heads.set(key, space.toShare(...model.dotAt(figure, HEAD, figure.home)))
+    }
     this.rings = trail.lines.flatMap((line) => {
-      const figure = model.figures.get(line.key)
-      const before = this.rings.find((ring) => ring.line === line)
-      if (!figure) return before ?? [] // 見ている間に終わったものは、そのまま残す
-      const [x, y] = model.dotAt(figure, HEAD, figure.home)
+      const head = this.heads.get(line.key)
+      if (!head) return []
+      const [x, y] = space.toScreen(...head)
       return { line, radius: Math.hypot(x - pole.x, y - pole.y), angle: Math.atan2(y - pole.y, x - pole.x) }
     })
     const clear = this.rings.filter(({ line }) => line.clear)
