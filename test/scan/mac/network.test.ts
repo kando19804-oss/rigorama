@@ -26,7 +26,7 @@ describe('arpの出力', () => {
 
   it('見出しだけなら、macOSが見せないことにしている', () => {
     expect(isHidden(`${ARP.split('\n')[0]}\n`)).toBe(true)
-    expect(isHidden('')).toBe(true)
+    expect(() => isHidden('')).toThrow('読めない') // コマンドの失敗と取り違えない
     expect(isHidden(ARP)).toBe(false)
   })
 

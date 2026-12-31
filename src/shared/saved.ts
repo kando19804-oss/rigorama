@@ -20,6 +20,8 @@ export interface SavedNetwork {
   known: string[]
   /** 自動で決めた席。次も同じ場所に出すために覚えておく。 */
   seats: Record<string, Seat>
+  /** IPアドレスで見分けている機器が、前に名乗ったホスト名。MACアドレスが分かるOSでは、ない。 */
+  clues?: Record<string, string[]>
 }
 
 export interface Seat {
@@ -49,7 +51,8 @@ export function renameDevice(saved: SavedNetwork, from: string, to: string): Sav
     ),
     added: saved.added,
     known: [...new Set(saved.known.map(newId))],
-    seats
+    seats,
+    ...(saved.clues && { clues: saved.clues })
   }
 }
 
@@ -66,6 +69,9 @@ export function parseSaved(input: unknown, at = 'saved'): SavedNetwork {
       const seat = finite(s.seat, `${where}.seat`)
       if (!Number.isInteger(seat) || seat < 0 || seat > MAX_ENTRIES) fail(where, '席の番号が不正')
       return { layer: oneOf(s.layer, LAYERS, `${where}.layer`), seat }
+    }),
+    ...(root.clues !== undefined && {
+      clues: mapRecord(root.clues, `${at}.clues`, (v, where) => ids(v, where))
     })
   }
 }

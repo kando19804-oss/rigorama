@@ -48,8 +48,12 @@ export async function readArpTable(interfaceAddress: string): Promise<ArpEntry[]
   return isHidden(output) ? null : parseArpTable(output, name)
 }
 
-/** 見出しだけで、中身のない表か。 */
-export const isHidden = (output: string): boolean => output.trim().split('\n').length <= 1
+/** 見出しだけで、中身のない表か。何も書かれていなければ、コマンドの失敗なので、理由を投げる。 */
+export function isHidden(output: string): boolean {
+  const lines = output.trim().split('\n')
+  if (!lines[0]) throw new Error('ARPテーブルを読めない')
+  return lines.length === 1
+}
 
 const ownAddresses = (): { name: string; address: string }[] =>
   Object.entries(networkInterfaces()).flatMap(([name, infos = []]) =>

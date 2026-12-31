@@ -1,3 +1,4 @@
+import { followDevices } from '../../shared/clues'
 import type { TargetSummary } from '../../shared/ipc'
 import {
   networkKey,
@@ -6,6 +7,7 @@ import {
   type SavedNetwork
 } from '../../shared/saved'
 import { SELF_ID, type ScannedDevice } from '../../shared/scan-result'
+import { onMac } from './os'
 import { Layout } from './layout'
 import { SceneModel } from './scene/model'
 
@@ -66,6 +68,11 @@ export class HomeSession {
       // 前は自分のPCもMACで覚えていたので、直した内容を引き継ぐ
       this.saved = renameDevice(this.saved, self.mac, self.id)
       this.layout.rename(self.mac, self.id)
+    }
+    if (onMac) {
+      const { saved, moves } = followDevices(this.saved, devices)
+      this.saved = saved
+      for (const [from, to] of moves) this.layout.rename(from, to)
     }
     this.refresh()
   }
