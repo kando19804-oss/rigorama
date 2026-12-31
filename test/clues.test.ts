@@ -45,6 +45,27 @@ describe('IPアドレスで見分けている機器', () => {
     expect(follow(emptySaved(), [at('10.0.0.5', 'localhost')]).clues).toEqual({})
   })
 
+  it('名前の一部しか届かない回が続いても、大文字と小文字が違っても、同じ機器と見なす', () => {
+    const nas = (...names: string[]) => [at('10.0.0.5', ...names)]
+    const first = follow(emptySaved(), nas('MyNAS', 'nas.local'))
+    const saved = { ...first, edits: { 'ip:10.0.0.5': { name: '写真置き場' } } }
+    expect(follow(saved, nas('nas.local'), nas('MYNAS')).edits).toEqual(saved.edits)
+  })
+
+  it('名乗らない機器に付けた名前と、移ってきた機器の名前を混ぜない', () => {
+    const saved = named()
+    const { edits } = follow({ ...saved, edits: { ...saved.edits, 'ip:10.0.0.7': { name: '古い時計' } } }, [at('10.0.0.7', 'phone.local')])
+    expect(edits['ip:10.0.0.7']).toEqual({ name: '父のスマホ' })
+    expect(Object.values(edits)).toContainEqual({ name: '古い時計' }) // 本人が付けた名前は、消さない
+  })
+
+  it('つなぐ相手に選んだだけの機器も、追いかける', () => {
+    const first = follow(emptySaved(), [at('10.0.0.5', 'hub.local'), at('10.0.0.6', 'pc.local')])
+    const saved = { ...first, edits: { 'ip:10.0.0.6': { parent: 'ip:10.0.0.5' } }, known: ['ip:10.0.0.6'] }
+    const moved = follow(saved, [at('10.0.0.6', 'pc.local')], [at('10.0.0.6', 'pc.local'), at('10.0.0.9', 'hub.local'), at('10.0.0.5', 'guest.local')])
+    expect(moved.edits['ip:10.0.0.6']).toEqual({ parent: 'ip:10.0.0.9' })
+  })
+
   it('いなくなった機器の手がかりは、直したか「知っている」にしたものだけを残す', () => {
     const guests = Array.from({ length: 50 }, (_, i) => [at('10.0.0.40', `guest${i}.local`)])
     expect(follow(named(), ...guests).clues).toEqual({ 'ip:10.0.0.5': ['phone.local'], 'ip:10.0.0.40': ['guest49.local'] })

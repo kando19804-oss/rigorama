@@ -97,6 +97,16 @@ export class Layout {
     }
   }
 
+  /** 機器がtoに移ったので、前の席を、次に並べるときに使う。toに仮に決めた席は、使わない。 */
+  follow(from: string, to: string): void {
+    const seat = this.seats.get(from) ?? this.remembered.get(from)
+    for (const seats of [this.seats, this.remembered]) {
+      seats.delete(from)
+      seats.delete(to)
+    }
+    if (seat) this.remembered.set(to, seat)
+  }
+
   /** 保存用の、今の席。 */
   currentSeats(): Record<string, Seat> {
     return Object.fromEntries(this.seats)

@@ -12,10 +12,13 @@ import { hasNobody } from '../src/renderer/src/home-screen'
 import { heatColor } from '../src/renderer/src/pc/heat'
 import { LaptopView } from '../src/renderer/src/pc/laptop'
 import { LivePc, powerText, readouts, SamplePc } from '../src/renderer/src/pc/model'
+import { HomeSession } from '../src/renderer/src/session'
 import { TankNames } from '../src/renderer/src/tank/names'
 import { SampleProcesses } from '../src/renderer/src/tank/sample'
 import type { CityUpdate } from '../src/shared/city'
 import type { PcMetrics } from '../src/shared/pc'
+import { emptySaved } from '../src/shared/saved'
+import type { ScannedDevice } from '../src/shared/scan-result'
 import { MAC_PAGE, wordingFor } from '../src/shared/wording'
 
 const metrics = (more: Partial<PcMetrics> = {}): PcMetrics => ({
@@ -64,6 +67,34 @@ describe('許可がないときの案内', () => {
     expect(hasNobody([self!])).toBe(true)
     expect(hasNobody([self!, router!])).toBe(true)
     expect(hasNobody([self!, router!, printer!])).toBe(false)
+  })
+})
+
+describe('IPアドレスが変わった機器', () => {
+  it('調べ終わると、直した名前と、前の席に戻る。途中では付け替えない', () => {
+    const device = (address: string, ...hostnames: string[]): ScannedDevice => ({
+      ...{ id: `ip:${address}`, ips: [address], mac: null, randomMac: false, vendor: null, name: null, hostnames },
+      ...{ manufacturer: null, model: null, kind: 'phone', confidence: 'low', evidence: [], isGateway: false, isSelf: false },
+      ...{ foundBy: ['ping'], foundAt: 1 }
+    })
+    const target = { id: 't', interfaceName: 'Wi-Fi', subnet: '10.0.0.0/24', range: '10.0.0.0/24', narrowed: false, gateway: null }
+    let stored = emptySaved()
+    const scan = (...devices: ScannedDevice[]): HomeSession => {
+      const session = new HomeSession(target, stored, (_key, saved) => void (stored = saved), () => 1)
+      session.progress(devices.map((d) => ({ ...d, hostnames: [] })))
+      session.finish(devices)
+      return session
+    }
+    const others = [device('10.0.0.6'), device('10.0.0.7'), device('10.0.0.8')]
+    scan(device('10.0.0.5', 'phone.local'), ...others).edit('ip:10.0.0.5', { name: '父のスマホ' })
+    const seat = stored.seats['ip:10.0.0.5']
+    expect(seat).toBeDefined()
+
+    const moved = scan(...others, device('10.0.0.20', 'phone.local'), device('10.0.0.5', 'guest.local'))
+    const nameOf = (id: string) => moved.model.nodes.find((n) => n.device.id === id)!.device.name
+    expect(nameOf('ip:10.0.0.20')).toBe('父のスマホ')
+    expect(nameOf('ip:10.0.0.5')).not.toBe('父のスマホ')
+    expect(stored.seats['ip:10.0.0.20']).toEqual(seat)
   })
 })
 

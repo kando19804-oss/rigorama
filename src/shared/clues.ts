@@ -8,6 +8,9 @@ const awayId = (name: string): string => `away:${name}`
 /** どの機器も名乗りうるので、手がかりにならない名前。 */
 const COMMON = /^(localhost|android|unknown|espressif)(\.|$)/i
 
+/** 1台について覚えておく名前の数。 */
+const MAX_NAMES = 8
+
 type Seen = Pick<ScannedDevice, 'id' | 'hostnames'>
 /** idを付け替えた記録。図の席も、同じ順に付け替える。 */
 export type Move = readonly [from: string, to: string]
@@ -16,14 +19,17 @@ export type Move = readonly [from: string, to: string]
  * IPアドレスで見分けている機器の、直した内容と印を、機器が名乗ったホスト名を手がかりに、正しい機器へ付け直す。
  * ルーターがアドレスを配り直すと、同じIPに別の機器が来ることがあり、そのままだと、別の機器に名前が付いてしまう。
  * 名乗らない機器は、IPが同じなら同じ機器と見なす。
+ * 途中の一覧では、同じ名前の機器がほかにいるかが分からないので、調べ終わってから呼ぶ。
  */
 export function followDevices(saved: SavedNetwork, devices: readonly Seen[]): { saved: SavedNetwork; moves: Move[] } {
+  // 同じ機器でも、名乗る仕組みによって、大文字と小文字が違うことがある
+  const namesOf = ({ hostnames }: Seen): string[] => [...new Set(hostnames.map((name) => name.toLowerCase()))]
   const counts = new Map<string, number>()
-  for (const name of devices.flatMap((d) => d.hostnames)) counts.set(name, (counts.get(name) ?? 0) + 1)
+  for (const name of devices.flatMap(namesOf)) counts.set(name, (counts.get(name) ?? 0) + 1)
   // いくつもの機器が同じ名前を名乗っていたら、見分けられない
   const named = devices
     .filter(({ id }) => isByAddress(id))
-    .map(({ id, hostnames }) => ({ id, names: hostnames.filter((n) => !COMMON.test(n) && counts.get(n) === 1) }))
+    .map((device) => ({ id: device.id, names: namesOf(device).filter((n) => !COMMON.test(n) && counts.get(n) === 1) }))
     .filter(({ names }) => names.length > 0)
 
   let next = saved
@@ -36,6 +42,7 @@ export function followDevices(saved: SavedNetwork, devices: readonly Seen[]): { 
     moves.push([from, to])
   }
   const shares = (a: readonly string[] = [], b: readonly string[]): boolean => a.some((name) => b.includes(name))
+  const isSaved = (id: string): boolean => id in next.edits || next.known.includes(id)
 
   // 先に、別の機器が来た所を空ける。2台が入れ替わっていることもある
   for (const { id, names } of named) {
@@ -44,11 +51,17 @@ export function followDevices(saved: SavedNetwork, devices: readonly Seen[]): { 
   }
   for (const { id, names } of named) {
     const old = Object.keys(clues).find((key) => key !== id && shares(clues[key], names))
-    if (old) move(old, id)
-    clues[id] = names
+    if (old) {
+      // 名乗らない機器の分が残っていれば、混ざらないように分けておく
+      if (!clues[id] && isSaved(id)) move(id, awayId(id))
+      move(old, id)
+    }
+    // 今回は一部の名前しか届いていないこともあるので、前の分も残す
+    clues[id] = [...new Set([...names, ...(clues[id] ?? [])])].slice(0, MAX_NAMES)
   }
-  // 今いる機器と、直したか「知っている」にした機器の分だけを残す。来客の端末などで、増え続けないようにする
-  const kept = new Set([...devices.map(({ id }) => id), ...Object.keys(next.edits), ...next.known])
+  // 今いる機器と、本人が決めたことに関わる機器の分だけを残す。来客の端末などで、増え続けないようにする
+  const parents = Object.values(next.edits).flatMap(({ parent }) => parent ?? [])
+  const kept = new Set([...devices.map(({ id }) => id), ...Object.keys(next.edits), ...next.known, ...parents])
   clues = Object.fromEntries(Object.entries(clues).filter(([id]) => kept.has(id)))
   return { saved: { ...next, clues }, moves }
 }

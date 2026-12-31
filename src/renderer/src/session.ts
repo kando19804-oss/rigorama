@@ -69,16 +69,16 @@ export class HomeSession {
       this.saved = renameDevice(this.saved, self.mac, self.id)
       this.layout.rename(self.mac, self.id)
     }
-    if (onMac) {
-      const { saved, moves } = followDevices(this.saved, devices)
-      this.saved = saved
-      for (const [from, to] of moves) this.layout.rename(from, to)
-    }
     this.refresh()
   }
 
   finish(devices: readonly ScannedDevice[]): void {
     this.finished = true
+    if (onMac) {
+      const { saved, moves } = followDevices(this.saved, devices)
+      this.saved = saved
+      for (const [from, to] of moves) this.layout.follow(from, to)
+    }
     this.progress(devices)
     this.model.endScan(this.clock())
     this.save()
