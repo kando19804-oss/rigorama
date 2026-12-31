@@ -6,7 +6,7 @@ import { CpuWatch, findWorries, MAX_WORRIES, MemoryWatch, type Worry } from './w
 /** これより長く描いていないか、値が届いていなければ、その間のことは見せずに追い付く(秒)。receiveを呼ぶ側が使う。 */
 export const MISSED = 4
 
-/** 絵の中で、アプリを表すもの。水槽の魚やエビと、森の木やキノコ。 */
+/** 絵の中で、アプリを表すもの。水槽の魚やエビ、森の木やキノコ、星空の星座。 */
 export interface Resident {
   key: string
   app: App
@@ -24,15 +24,17 @@ export interface PcContext {
   cores: number
   /** サインインしてからの長さ(秒)。分からなければnull。 */
   signedIn: number | null
+  /** このアプリの分を除いた、GPUの使用率(%)。分からなければnull。 */
+  gpu: number | null
 }
-export const UNKNOWN_PC: PcContext = { cores: 1, signedIn: null }
+export const UNKNOWN_PC: PcContext = { cores: 1, signedIn: null, gpu: null }
 
 export const sum = (members: readonly ProcessStatus[], pick: (p: ProcessStatus) => number | null): number | null => {
   const known = members.map(pick).filter((value) => value !== null)
   return known.length ? known.reduce((total, value) => total + value, 0) : null
 }
 
-/** 動いているアプリを数え、要注意のものを探す。水槽と森の、どちらの土台にもなる。画面には触れない。 */
+/** 動いているアプリを数え、要注意のものを探す。水槽、森、星空の土台になる。画面には触れない。 */
 export abstract class Census<R extends Resident = Resident> {
   /** 動いているアプリ。 */
   apps = new Map<string, App>()

@@ -66,18 +66,29 @@ describe('入れ直し', () => {
 describe('読むもの', () => {
   it('窓と壁紙のどちらかが見ているものだけを読む', () => {
     const closed = { window: 'closed', place: null } as const
-    expect(readingFor({ ...closed, wall: null })).toEqual({ metrics: false, processes: 'off', ages: false, sensors: false })
-    expect(readingFor({ ...closed, wall: 'pc' })).toEqual({ metrics: true, processes: 'off', ages: false, sensors: true })
-    expect(readingFor({ ...closed, wall: 'tank' })).toEqual({ metrics: false, processes: 'on', ages: false, sensors: false })
+    expect(readingFor({ ...closed, wall: null })).toEqual({ metrics: false, processes: 'off', ages: false, gpu: false, sensors: false })
+    expect(readingFor({ ...closed, wall: 'pc' })).toEqual({ metrics: true, processes: 'off', ages: false, gpu: false, sensors: true })
+    expect(readingFor({ ...closed, wall: 'tank' })).toEqual({ metrics: false, processes: 'on', ages: false, gpu: false, sensors: false })
     expect(readingFor({ window: 'shown', place: null, wall: 'pc' }).processes).toBe('off')
-    expect(readingFor({ window: 'shown', place: 'tank', wall: null })).toEqual({ metrics: true, processes: 'on', ages: false, sensors: true })
+    expect(readingFor({ window: 'shown', place: 'tank', wall: null })).toEqual({ metrics: true, processes: 'on', ages: false, gpu: false, sensors: true })
   })
 
   it('最小化の間は、壁紙に映していない限り休む', () => {
     const minimized = { window: 'hidden', place: 'tank' } as const
-    expect(readingFor({ ...minimized, wall: null })).toEqual({ metrics: false, processes: 'paused', ages: false, sensors: true })
+    expect(readingFor({ ...minimized, wall: null })).toEqual({ metrics: false, processes: 'paused', ages: false, gpu: false, sensors: true })
     expect(readingFor({ ...minimized, wall: 'tank' }).processes).toBe('on')
-    expect(readingFor({ ...minimized, wall: 'pc' })).toEqual({ metrics: true, processes: 'paused', ages: false, sensors: true })
+    expect(readingFor({ ...minimized, wall: 'pc' })).toEqual({ metrics: true, processes: 'paused', ages: false, gpu: false, sensors: true })
+  })
+
+  it('GPUの使用率は、窓か壁紙で星空を見ている間だけ読む。長さも読む', () => {
+    const read = (window: Viewers['window'], place: Viewers['place'], wall: Viewers['wall']) => {
+      const { ages, gpu } = readingFor({ window, place, wall })
+      return [ages, gpu]
+    }
+    expect(read('shown', 'sky', null)).toEqual([true, true])
+    expect(read('closed', null, 'sky')).toEqual([true, true])
+    expect(read('shown', 'forest', 'tank')).toEqual([true, false])
+    expect(read('hidden', 'sky', 'tank')).toEqual([false, false])
   })
 
   it('動いている長さは、窓か壁紙で森を見ている間だけ読む', () => {
@@ -98,7 +109,7 @@ describe('壁紙の設定', () => {
   it('決まった形だけを受け取る', () => {
     const saved: WallSettings = { kind: 'tank', masked: true, order: 'cpu', told: true }
     expect(parseWallSettings(saved)).toEqual(saved)
-    expect(parseWallSettings({ ...saved, kind: 'forest' }).kind).toBe('forest')
+    for (const kind of ['forest', 'sky']) expect(parseWallSettings({ ...saved, kind }).kind).toBe(kind)
     expect(parseWallSettings({ ...saved, kind: null, extra: 1 })).toEqual({ ...saved, kind: null })
     for (const bad of [{ kind: 'city' }, { kind: undefined }, { masked: 1 }, { order: 'size' }, { told: null }]) {
       expect(() => parseWallSettings({ ...saved, ...bad })).toThrow('データが不正')

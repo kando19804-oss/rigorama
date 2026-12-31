@@ -15,18 +15,22 @@ export interface Reading {
   metrics: boolean
   /** pausedは、窓を戻したときに続きから読めるように、開いたまま休む。 */
   processes: 'on' | 'paused' | 'off'
-  /** 森に要る、動いている長さなども読むか。 */
+  /** 森と星空に要る、動いている長さなども読むか。 */
   ages: boolean
+  /** 星空に要る、GPUの使用率も読むか。 */
+  gpu: boolean
   /** 温度とファンを測り続けてよいか。 */
   sensors: boolean
 }
 
 export function readingFor({ window, place, wall }: Viewers): Reading {
   const seen = window === 'shown' ? place : null
+  const isSeen = (where: AppPlace): boolean => seen === where || wall === where
   return {
     metrics: window === 'shown' || wall === 'pc',
     processes: seen || showsApps(wall) ? 'on' : place ? 'paused' : 'off',
-    ages: seen === 'forest' || wall === 'forest',
+    ages: isSeen('forest') || isSeen('sky'),
+    gpu: isSeen('sky'),
     sensors: window !== 'closed' || wall === 'pc'
   }
 }

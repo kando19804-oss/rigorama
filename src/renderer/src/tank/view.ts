@@ -44,6 +44,7 @@ export class TankView implements HabitatView {
   /** 選んでいる1匹と、一覧でマウスを乗せているアプリ。 */
   chosen: Dweller | null = null
   hovered: App | null = null
+  quiet = false
   private readonly g: CanvasRenderingContext2D
   private readonly brush: Brush
   private readonly fishAlbum: Album<Fish>

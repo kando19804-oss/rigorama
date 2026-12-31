@@ -10,9 +10,12 @@ const SAMPLE_CORES = 20
 /** 見本のPCのメモリと、待機中に使っている割合。pc/model.tsの見本とそろえる。 */
 const SAMPLE_MEMORY = 64 * 1024 ** 3
 const IDLE_USE = 0.28
-/** 見本のPCに、サインインしてからの長さ(秒)と、そのとき始めたばかりのアプリ。森で、若い木になる。 */
-const SIGNED_IN = 4 * 3600
-const YOUNG: Readonly<Record<string, number>> = { clipstack: 180, notecard: 330 }
+/** 見本のPCに、サインインしてからの長さ(秒)と、後から始めたアプリの長さ。森では若い木に、星空では短い軌跡になる。 */
+const SIGNED_IN = 7 * 3600
+const LATER: Readonly<Record<string, number>> = {
+  ...{ mailroom: 18400, 'photo-sync': 15800, tunebox: 13700, modelroom: 9400, capturekit: 4700 },
+  ...{ notecard: 330, clipstack: 180 }
+}
 /** 後から始めたものは、時間を早く進める。実際と同じだと、森で育ちきるまで10分かかる。 */
 const HURRY = 24
 
@@ -105,7 +108,7 @@ interface Running {
   eager: number
 }
 
-/** 見本の水槽と森。架空のプロセスの値を、実際と同じように1秒ごとに変える。 */
+/** 見本の水槽、森、星空。架空のプロセスの値を、実際と同じように1秒ごとに変える。 */
 export class SampleProcesses {
   scene: TankScene = 'idle'
   private running: Running[] = []
@@ -121,7 +124,7 @@ export class SampleProcesses {
     for (const a of APPS) {
       for (let i = 0; i < a.count; i++) {
         const p = this.start(a, a.memory * between(random, 0.35, 1.65))
-        p.startedAt = -(YOUNG[a.name] ?? SIGNED_IN)
+        p.startedAt = -(LATER[a.name] ?? SIGNED_IN)
         this.running.push(p)
       }
     }
@@ -148,7 +151,8 @@ export class SampleProcesses {
   /** 1秒進めたときの値。 */
   next(): ProcessUpdate {
     const processes = this.step()
-    return { run: 0, cores: SAMPLE_CORES, memory: this.memory(), signedIn: SIGNED_IN + this.time, processes }
+    const gpu = this.scene === 'game' ? between(this.random, 78, 96) : between(this.random, 2, 9)
+    return { run: 0, cores: SAMPLE_CORES, memory: this.memory(), signedIn: SIGNED_IN + this.time, gpu, processes }
   }
 
   private memory(): MemoryUse {

@@ -91,7 +91,13 @@ const monitor = new PcMonitor(
   },
   () => sensors.read()
 )
-const processes = new ProcessMonitor(sendProcesses, processSources(() => disks.localDrives()))
+const processes = new ProcessMonitor(
+  sendProcesses,
+  processSources(
+    () => disks.localDrives(),
+    () => new Set(app.getAppMetrics().map(({ pid }) => pid))
+  )
+)
 
 function sendProcesses(update: ProcessUpdate): void {
   if (viewers.window === 'shown' && viewers.place) notify(CHANNELS.processUpdate, update)
@@ -105,6 +111,7 @@ function adjustReading(change: Partial<Viewers>): void {
   if (reading.metrics) monitor.start()
   else monitor.stop()
   processes.watchAges(reading.ages)
+  processes.watchGpu(reading.gpu)
   if (reading.processes === 'off') processes.stop()
   else if (reading.processes === 'paused') processes.pause()
   else if (processes.isOpen) processes.resume()
@@ -317,6 +324,7 @@ function registerHandlers(): void {
     viewers.place = oneOf(place, APP_PLACES, 'place')
     const reading = readingFor(viewers)
     processes.watchAges(reading.ages)
+    processes.watchGpu(reading.gpu)
     const first = processes.join()
     if (reading.processes === 'paused') processes.pause() // 押した直後に、窓が最小化された
     return first

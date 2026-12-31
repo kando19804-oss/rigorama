@@ -12,8 +12,8 @@ import {
 import type { WallSettings } from '../../../shared/wallpaper'
 import { formatBytes } from '../bytes'
 import { create, element, refresh, watchSize } from '../dom'
-import { openForest } from '../forest/forest'
 import { WAITING } from '../pc/model'
+import { openPlace } from '../places'
 import { MISSED, UNKNOWN_PC, type Census, type PcContext, type Resident } from './census'
 import { MemoryGauge } from './gauge'
 import type { ClearRange, Habitat } from './habitat'
@@ -22,7 +22,6 @@ import { TankNames } from './names'
 import { QuietTimer } from './quiet'
 import { cpuShare } from './rows'
 import { sampleDetail, SampleProcesses, TANK_SCENES } from './sample'
-import { openTank } from './tank'
 import { adviceFor } from './worry'
 
 /** PCの画面に重ねて出すのにかける時間(秒)。 */
@@ -46,8 +45,8 @@ const KIND_LABELS: Record<Creature, string> = {
 const FAILED = 'プロセスを読めませんでした'
 
 /**
- * 動いているプロセスを、水槽の生き物か、森の木にして見せる画面。PCの画面に重ねて出し、開いている間だけ読む。
- * 水槽と森は、絵のほかは同じで、同時には開かない。
+ * 動いているプロセスを、水槽の生き物、森の木、夜空の星座のどれかにして見せる画面。PCの画面に重ねて出し、開いている間だけ読む。
+ * どれも、絵のほかは同じで、同時には開かない。
  */
 export class AppsScreen {
   isOpen = false
@@ -57,8 +56,14 @@ export class AppsScreen {
   private readonly closer = element<HTMLButtonElement>('tank-close')
   private readonly maskButton = element<HTMLButtonElement>('tank-mask')
   private readonly panel = element('tank-detail')
+  private readonly guide = element('tank-info')
+  /** 早送りを始めて、戻すボタンと、その間の時計。 */
+  private readonly replayButton = element<HTMLButtonElement>('replay')
+  private readonly clock = element('replay-clock')
   private readonly names = new TankNames()
-  private readonly habitats: Record<AppPlace, Habitat>
+  private readonly habitats = Object.fromEntries(
+    APP_PLACES.map((place) => [place, openPlace(place, this.canvas, this.names)])
+  ) as Record<AppPlace, Habitat>
   /** 今開いているか、最後に開いた場所。 */
   place: AppPlace = 'tank'
   /** 絵の大きさ。 */
@@ -85,6 +90,8 @@ export class AppsScreen {
   private detail: ProcessDetail = NO_DETAIL
   private detailRequest = 0
   private failed = false
+  /** 動きを減らす設定か。 */
+  private still = false
   /** 最後に描いた時刻と、値が届いた時刻(ミリ秒)。まだなら-Infinity。 */
   private drawnAt = -Infinity
   private receivedAt = -Infinity
@@ -101,7 +108,6 @@ export class AppsScreen {
     /** 名前を隠すか、並べ方を変えた。 */
     onLook: (change: Partial<AppsLook>) => void
   ) {
-    this.habitats = { tank: openTank(this.canvas, this.names), forest: openForest(this.canvas, this.names) }
     this.checkRatio = watchSize(this.canvas, (...size) => {
       this.size = size
       this.view.resize(...size)
@@ -136,8 +142,16 @@ export class AppsScreen {
       this.look = { ...this.look, masked }
       onLook({ masked })
     })
+    this.replayButton.addEventListener('click', () => {
+      const { replay } = this.habitat
+      if (!this.model || !replay) return
+      this.choose(null)
+      if (replay.isOn) replay.stop()
+      else replay.start(this.model, this.still)
+    })
     for (const scene of TANK_SCENES) {
       element(`tank-${scene}`).addEventListener('click', () => {
+        this.endReplay()
         this.sampleProcesses?.setScene(scene)
         this.showScene()
       })
@@ -183,6 +197,15 @@ export class AppsScreen {
     element('tank-sample').hidden = element('tank-scenes').hidden = !sample
   }
 
+  /** 早送りか、その後の絵を見せていたら、ふだんの絵に戻して、trueを返す。 */
+  endReplay(): boolean {
+    const { replay } = this.habitat
+    if (!this.isOpen || !replay?.isOn) return false
+    this.choose(null)
+    replay.stop()
+    return true
+  }
+
   /** PCの画面に戻る。読み取りも止める。 */
   leave(): void {
     if (!this.isOpen) return
@@ -201,6 +224,7 @@ export class AppsScreen {
 
   /** leftは、メニューの分として左に重なる幅。 */
   frame(seconds: number, left: number, still: boolean): void {
+    this.still = still
     const change = still ? 1 : seconds / COVER_TIME
     this.cover = this.isOpen ? Math.min(1, this.cover + change) : Math.max(0, this.cover - change)
     this.canvas.style.opacity = String(smooth(this.cover))
@@ -215,6 +239,8 @@ export class AppsScreen {
     if (still) model.arrange()
     else model.step(seconds)
     this.checkRatio()
+    if (this.isOpen) this.habitat.replay?.step(seconds, still) // 閉じた後は、消えていく絵を止めておく
+    this.showReplay()
     this.view.draw(model, still, this.clearRange())
     this.drawnAt = performance.now()
     if (this.isOpen) this.rest(seconds)
@@ -223,6 +249,7 @@ export class AppsScreen {
   /** 閉じたら、値と、ためた絵を捨てる。 */
   private discard(): void {
     this.model = null
+    this.habitat.replay?.stop(true)
     this.list.reset(this.habitat.icons)
     this.view.release()
   }
@@ -234,7 +261,6 @@ export class AppsScreen {
     const { habitat } = this
     this.view.resize(...this.size)
     this.canvas.setAttribute('aria-label', habitat.label)
-    element('tank-info').textContent = habitat.guide
     this.names.forget()
     this.list.reset(habitat.icons)
     this.model = habitat.newModel()
@@ -242,6 +268,7 @@ export class AppsScreen {
     this.gauge.show((this.memory = null)) // 前に開いたときの値を見せない
     this.receivedAt = this.drawnAt = -Infinity // 初めの1回は、必ず静かに置く
     this.isOpen = true
+    this.showReplay()
     this.onToggle()
     this.canvas.focus()
     this.choose(null)
@@ -271,11 +298,11 @@ export class AppsScreen {
     }
   }
 
-  private receive({ cores, memory, signedIn, processes }: ProcessUpdate): void {
+  private receive({ cores, memory, signedIn, gpu, processes }: ProcessUpdate): void {
     const { model } = this
     if (!model) return
     this.failed = processes === null
-    this.pc = { cores, signedIn }
+    this.pc = { cores, signedIn, gpu }
     this.memory = memory
     if (processes) this.update(model, processes)
     else if (!this.timer.quiet) this.gauge.show(memory)
@@ -328,6 +355,7 @@ export class AppsScreen {
 
   /** 一覧から選ぶ。whoがなければ、そのアプリの、いちばん働いているものにする。 */
   private pick(key: string, who: Resident | null): void {
+    if (this.habitat.replay?.isOn && !this.habitat.replay.shows(key)) this.endReplay() // その絵には出ていない
     const dweller = who ?? (this.model && this.view.chiefOf(this.model, key, this.clearRange()))
     if (!dweller) return
     this.choose(dweller)
@@ -339,7 +367,7 @@ export class AppsScreen {
     if (this.model) this.model.pinned = dweller?.app.key ?? null
     this.panel.hidden = dweller === null
     this.list.setHidden(dweller !== null)
-    element('tank-info').hidden = dweller !== null
+    this.guide.hidden = dweller !== null
     if (dweller) {
       this.view.hovered = null
       void this.describe(dweller)
@@ -375,11 +403,13 @@ export class AppsScreen {
     if (keep) return this.wake()
     if (!this.timer.step(seconds, this.list.reading)) return
     this.view.hovered = null
+    this.view.quiet = true
     document.body.classList.add('quiet')
   }
 
   private wake(): void {
     if (!this.timer.wake()) return
+    this.view.quiet = false
     document.body.classList.remove('quiet')
     const focused = document.activeElement
     this.showList() // 消えていた間は、書き換えていない
@@ -391,6 +421,24 @@ export class AppsScreen {
     const count = (this.model?.count ?? 0).toLocaleString('ja-JP')
     element('tank-note').textContent = this.failed ? FAILED : waiting ? WAITING : '動いているプロセス '
     element('tank-count').textContent = this.failed || waiting ? '' : `${count}個`
+  }
+
+  /** 早送りのボタンと時計と、下の案内。毎コマ呼ばれるので、変わったところだけを書き換える。 */
+  private showReplay(): void {
+    const { replay, guide } = this.habitat
+    const write = (target: HTMLElement, text: string): void => {
+      if (target.textContent !== text) target.textContent = text
+    }
+    const caption = replay?.caption ?? null
+    this.clock.classList.toggle('on', caption !== null)
+    write(this.guide, caption?.guide ?? guide)
+    if (caption) {
+      write(element('replay-time'), caption.time)
+      write(element('replay-note'), caption.note)
+    }
+    if (!replay) return
+    write(this.replayButton, replay.labels[replay.isOn ? 1 : 0])
+    this.replayButton.disabled = !this.model?.apps.size
   }
 
   private showScene(): void {

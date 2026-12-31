@@ -66,6 +66,7 @@ interface Layer {
 export class ForestView implements HabitatView {
   chosen: Plant | null = null
   hovered: App | null = null
+  quiet = false
   private readonly g: CanvasRenderingContext2D
   private readonly glows = new GlowSheet(true)
   private readonly tags: Tags

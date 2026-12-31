@@ -50,7 +50,7 @@ body {
   cursor: default;
 }
 
-/* PCの画面は家の図の上に、街と、水槽か森の画面はPCの画面の上に重ねておき、中に入ったときだけ触れるようにする */
+/* PCの画面は家の図の上に、街と、水槽、森、星空の画面はPCの画面の上に重ねておき、中に入ったときだけ触れるようにする */
 #pc-scene,
 #city-scene,
 #tank-scene {
@@ -80,8 +80,9 @@ body:not(.in-pc) .at-pc,
 .in-tank .at-pc,
 body:not(.in-city) .at-city,
 body:not(.in-tank) .at-tank,
-.in-forest .tank-only,
-body:not(.in-forest) .forest-only,
+body:not(.at-tank-place) .tank-only,
+body:not(.at-forest-place) .forest-only,
+body:not(.at-sky-place) .sky-only,
 .in-pc .at-home,
 .in-pc #news,
 .in-pc #details {
@@ -459,8 +460,56 @@ footer {
   white-space: nowrap;
 }
 
+/* 星空の「今日の軌跡」。始めて戻すボタンと、早送りの間の時計。時計は絵の一部なので、文字を消した後も残す */
+#replay {
+  margin-bottom: 8px;
+  padding: 0 20px;
+  border-color: var(--hot);
+  color: var(--hot);
+  pointer-events: auto;
+}
+
+#replay-clock {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 120px;
+  margin: 0;
+  opacity: 0;
+  text-align: center;
+  text-shadow:
+    0 0 18px #04101a,
+    0 0 6px #04101a;
+  pointer-events: none;
+  transition:
+    opacity 0.6s,
+    left 0.2s,
+    bottom 0.6s;
+}
+
+#replay-clock.on {
+  opacity: 1;
+}
+
+.quiet #replay-clock {
+  bottom: 34px;
+}
+
+#replay-time {
+  display: block;
+  font-size: 46px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+#replay-note {
+  font-size: 14px;
+  color: var(--dim);
+}
+
 /* 録画や写真で広まっても、何のアプリで、だれが作ったかが分かるように、どの画面にも出す。
-   水槽と森では、文字を消した後も残す。この分だけ、下の案内や数字を上げてある */
+   水槽、森、星空では、文字を消した後も残す。この分だけ、下の案内や数字を上げてある */
 #mark {
   position: absolute;
   right: 20px;
@@ -644,7 +693,7 @@ footer {
   font-size: 14px;
 }
 
-/* 水槽と森の右の一覧。形は、PCの画面のディスクの欄とそろえる。幅は、tank/screen.tsと合わせる */
+/* 水槽、森、星空の右の一覧。形は、PCの画面のディスクの欄とそろえる。幅は、tank/screen.tsと合わせる */
 #tank-list {
   position: absolute;
   right: 20px;
@@ -914,7 +963,7 @@ dd {
   overflow-wrap: anywhere;
 }
 
-/* 水槽と森への入口は、数字の並びの右に置く。模型の下に置くと、模型に重なる */
+/* 水槽、森、星空への入口は、数字の並びの右に置く。模型の下に置くと、模型に重なる */
 #pc-footer {
   grid-template-columns: minmax(0, 760px) auto;
   gap: 14px 28px;
@@ -1349,7 +1398,8 @@ legend {
     left: 228px;
   }
 
-  .menu-open footer {
+  .menu-open footer,
+  .menu-open:not(.quiet) #replay-clock {
     left: 224px;
   }
 
@@ -1374,15 +1424,18 @@ legend {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* 入らない幅では、文字を折らずに、次の段へ送る */
   #apps-open {
     order: -1;
-    grid-auto-flow: column;
+    grid-template-columns: repeat(auto-fit, minmax(136px, max-content));
     justify-content: center;
+    width: 100%;
   }
 
   #apps-open button {
     padding: 0 10px;
-    font-size: 14px;
+    font-size: clamp(12px, 2.6vw, 14px);
+    white-space: nowrap;
   }
 
   #tank-list {

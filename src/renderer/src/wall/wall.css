@@ -6,7 +6,7 @@ body {
 }
 
 body:not(.pc) :is(#pc-scene, #readouts),
-body:not(.tank, .forest) :is(#tank-scene, #tank-list) {
+body:not(.tank, .forest, .sky) :is(#tank-scene, #tank-list) {
   display: none;
 }
 

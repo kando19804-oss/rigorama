@@ -6,7 +6,7 @@ import type { App } from './creature'
 
 /** 裏方の、形の色。 */
 const SHELL: Rgb = [130, 180, 188]
-/** 行の頭に付ける形。水槽と森で違う。 */
+/** 行の頭に付ける形。水槽、森、星空で違う。 */
 export type RowIcons = Readonly<Record<Creature, string>>
 
 /** PC全体に対する割合。 */

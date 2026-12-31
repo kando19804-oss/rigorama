@@ -36,6 +36,12 @@ describe('GPUの使用率', () => {
     expect(gpuUsage([engine(1, 0, 80), engine(2, 0, 80)])).toBe(100)
   })
 
+  it('自分の分を除く。ほかに使っているものがなければ、0になる', () => {
+    const engines = [engine(12, 0, 70), engine(2, 0, 20), engine(123, 0, 5)]
+    expect(gpuUsage(engines, new Set([12]))).toBe(25)
+    expect(gpuUsage([engine(12, 0, 70)], new Set([12]))).toBe(0)
+  })
+
   it('装置が見つからなければnull', () => {
     expect(gpuUsage([])).toBeNull()
     expect(gpuUsage([{ name: '_Total', value: 5 }])).toBeNull()

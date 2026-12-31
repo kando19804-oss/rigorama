@@ -6,7 +6,7 @@ import type { Creature, ProcessDetail, ProcessStatus, ProcessUpdate } from '../.
 import { cleanText, uniqueTexts } from '../scan/text'
 import { openHungFinder } from './hung'
 import { readMemory } from './memory'
-import { ProcessCounters, readProcessAges, type CounterItem, type ProcessReading } from './pdh'
+import { GpuCounter, ProcessCounters, readProcessAges, type CounterItem, type ProcessReading } from './pdh'
 import { openPrograms, type Programs, type VersionInfo } from './programs'
 import { readSignIn } from './sign-in'
 
@@ -200,21 +200,30 @@ export interface ProcessSources {
   ages(): CounterItem[] | null
   /** サインインした時刻(1970年からのミリ秒)。 */
   signIn(): number | null
+  /** GPUの使用率を読む口。 */
+  gpu(): Pick<GpuCounter, 'read' | 'close'>
+  /** このアプリの、プロセスの番号。 */
+  ownPids(): ReadonlySet<number>
   /** 今つながっている、このPCのドライブ名。例: C: */
   localDrives(): string[]
 }
 
-export const processSources = (localDrives: () => string[]): ProcessSources => ({
+export const processSources = (
+  localDrives: ProcessSources['localDrives'],
+  ownPids: ProcessSources['ownPids']
+): ProcessSources => ({
   counters: () => new ProcessCounters(),
   programs: openPrograms,
   hung: openHungFinder,
   memory: readMemory,
   ages: readProcessAges,
   signIn: readSignIn,
+  gpu: () => new GpuCounter(),
+  ownPids,
   localDrives
 })
 
-/** 水槽か森を見ている間だけ、動いているプロセスを1秒ごとに読む。 */
+/** 水槽、森、星空のどれかを見ている間だけ、動いているプロセスを1秒ごとに読む。 */
 export class ProcessMonitor {
   private counters: ReturnType<ProcessSources['counters']> | null = null
   private programs: Programs | null = null
@@ -224,6 +233,9 @@ export class ProcessMonitor {
   private run = 0
   /** 動いている長さも読むか。 */
   private aged = false
+  /** GPUの使用率も読むか。開いた口は、初めに読むときに作る。 */
+  private watchesGpu = false
+  private gpu: ReturnType<ProcessSources['gpu']> | null = null
   /** サインインした時刻。clockの値で持つ。 */
   private signedInAt: number | null = null
   /** 最後に読んだ値。休んでいる間は、古くなるので持たない。 */
@@ -248,7 +260,7 @@ export class ProcessMonitor {
     return this.latest
   }
 
-  /** 森を見ている間だけ、動いている長さと、サインインしてからの長さも足す。 */
+  /** 森か星空を見ている間だけ、動いている長さと、サインインしてからの長さも足す。 */
   watchAges(on: boolean): void {
     if (on === this.aged) return
     this.aged = on
@@ -258,6 +270,15 @@ export class ProcessMonitor {
     // 今ある値にも足すか、消す
     const processes = this.latest?.processes?.map((p) => ({ ...p, age: null }))
     if (this.latest) this.latest = this.update(processes ? this.withAges(processes) : null)
+  }
+
+  /** 星空を見ている間だけ、GPUの使用率も足す。 */
+  watchGpu(on: boolean): void {
+    if (on === this.watchesGpu) return
+    this.watchesGpu = on
+    this.gpu?.close()
+    this.gpu = null
+    if (this.latest) this.latest = { ...this.latest, gpu: null }
   }
 
   /** 前のものが残っていたら、止めてから始める。 */
@@ -355,7 +376,7 @@ export class ProcessMonitor {
     try {
       const reading = this.counters?.read()
       const processes = reading && this.tracker ? this.tracker.update(reading, this.hung()) : null
-      this.latest = this.update(processes && this.withAges(processes))
+      this.latest = this.update(processes && this.withAges(processes), this.readGpu())
     } catch (error) {
       console.warn('プロセスを読めない:', error instanceof Error ? error.message : error)
       this.latest = this.update(null)
@@ -368,7 +389,19 @@ export class ProcessMonitor {
     return this.tracker.addAges(processes, () => this.attempt('動いている長さ', () => this.sources.ages()))
   }
 
-  /** 森の見た目が変わるだけなので、読めなくても、ほかの値は出す。 */
+  private readGpu(): number | null {
+    if (!this.watchesGpu) return null
+    try {
+      if (this.gpu) return this.gpu.read(this.sources.ownPids())
+      this.gpu = this.sources.gpu() // 前回との差で決まるので、値は次から分かる
+    } catch (error) {
+      console.warn('GPUの使用率を読めない:', error instanceof Error ? error.message : error)
+      this.watchGpu(false) // 毎秒くり返し失敗しないように、見始めるまで休む
+    }
+    return null
+  }
+
+  /** 森や星空の見た目が変わるだけなので、読めなくても、ほかの値は出す。 */
   private attempt<T>(name: string, read: () => T | null): T | null {
     try {
       return read()
@@ -389,10 +422,10 @@ export class ProcessMonitor {
     }
   }
 
-  private update(processes: ProcessStatus[] | null): ProcessUpdate {
+  private update(processes: ProcessStatus[] | null, gpu: number | null = null): ProcessUpdate {
     const { run, signedInAt } = this
     const signedIn = signedInAt === null ? null : (clock() - signedInAt) / 1000
-    return { run, cores: Math.max(1, cpus().length), memory: this.sources.memory(), signedIn, processes }
+    return { run, cores: Math.max(1, cpus().length), memory: this.sources.memory(), signedIn, gpu, processes }
   }
 }
 

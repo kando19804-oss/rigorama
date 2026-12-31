@@ -49,7 +49,7 @@ interface Hooks {
   onOrder(order: Order): void
 }
 
-/** 水槽と森の右の、アプリの一覧。 */
+/** 水槽、森、星空の右の、アプリの一覧。 */
 export class AppList {
   private readonly panel = element<HTMLDetailsElement>('tank-list')
   private readonly back = element<HTMLDetailsElement>('tank-back')
@@ -117,7 +117,7 @@ export class AppList {
     if (hidden) this.reading = false
   }
 
-  /** 水槽か森を、開き直したとき。 */
+  /** 水槽などを、開き直したとき。 */
   reset(icons: RowIcons): void {
     this.icons = icons
     this.apps = new Map()

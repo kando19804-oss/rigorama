@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { BUSY, CALM, CalmWatch } from '../src/renderer/src/forest/calm'
 import { figureOf } from '../src/renderer/src/forest/figure'
 import { newDeer, stepDeer } from '../src/renderer/src/forest/gait'
-import { ForestModel, MAX_TREES } from '../src/renderer/src/forest/model'
+import { ForestModel } from '../src/renderer/src/forest/model'
 import { growthOf, heightOf, inGlade } from '../src/renderer/src/forest/plants'
 import { shapeOf } from '../src/renderer/src/forest/shape'
 import { ForestSpace } from '../src/renderer/src/forest/space'
 import { Stag } from '../src/renderer/src/forest/stag'
 import { forestDepth, moonAt } from '../src/renderer/src/forest/surroundings'
 import { seeded } from '../src/renderer/src/tank/dice'
+import { MAX_SHOWN } from '../src/renderer/src/tank/roster'
 import { SampleProcesses } from '../src/renderer/src/tank/sample'
 import { LONG_BUSY } from '../src/renderer/src/tank/worry'
 import type { Creature, ProcessStatus } from '../src/shared/processes'
@@ -21,7 +22,7 @@ const process = (id: number, name: string, extra: Partial<ProcessStatus> = {}): 
 })
 const many = (count: number, make: (i: number) => ProcessStatus): ProcessStatus[] =>
   Array.from({ length: count }, (_, i) => make(i))
-const PC = { cores: 20, signedIn: 4 * HOUR }
+const PC = { cores: 20, signedIn: 4 * HOUR, gpu: null }
 
 function openForest(processes: ProcessStatus[] = [], width = 1280, height = 800): ForestModel {
   const space = new ForestSpace()
@@ -241,7 +242,7 @@ describe('木の場所', () => {
   it('100本まで。要注意のものと、選んだものは、メモリが少なくても必ず立てる', () => {
     const all = many(130, (i) => process(i, `app${i}`, { memory: (i + 5) * MB }))
     const model = openForest(all)
-    expect(model.trees.size).toBe(MAX_TREES)
+    expect(model.trees.size).toBe(MAX_SHOWN)
     expect(model.trees.has('fish app0')).toBe(false)
     expect(model.apps.size).toBe(130) // 一覧には、すべて出す
     const picked = model.summon('fish app1')!
@@ -249,7 +250,7 @@ describe('木の場所', () => {
     model.pinned = 'fish app1'
     all[0] = { ...all[0]!, hung: true }
     run(model, all, 3)
-    expect(model.trees.size).toBe(MAX_TREES)
+    expect(model.trees.size).toBe(MAX_SHOWN)
     expect([treeOf(model, 'app1'), treeOf(model, 'app0')].every(Boolean)).toBe(true)
     expect(model.worried.map((plant) => plant.app.name)).toEqual(['app0'])
     model.pinned = null

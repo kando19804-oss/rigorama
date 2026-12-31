@@ -2,16 +2,15 @@ import type { MemoryUse } from '../../../shared/pc'
 import type { AppPlace, ProcessUpdate } from '../../../shared/processes'
 import type { WallScene } from '../../../shared/wallpaper'
 import { element, watchSize } from '../dom'
-import { openForest } from '../forest/forest'
+import { openPlace } from '../places'
 import { MISSED, type Census } from '../tank/census'
 import type { HabitatView } from '../tank/habitat'
 import { PANEL_ROOM } from '../tank/list'
 import { TankNames } from '../tank/names'
-import { openTank } from '../tank/tank'
 import { rowsFor } from './fit'
 import { WallList } from './list'
 
-/** 壁紙の、プロセスの水槽か森。 */
+/** 壁紙の、プロセスの水槽か、森か、星空。 */
 export class WallApps {
   private readonly names = new TankNames()
   private readonly view: HabitatView
@@ -31,7 +30,7 @@ export class WallApps {
     place: AppPlace
   ) {
     const canvas = element<HTMLCanvasElement>('tank-scene')
-    const habitat = place === 'tank' ? openTank(canvas, this.names) : openForest(canvas, this.names, true)
+    const habitat = openPlace(place, canvas, this.names, true)
     this.view = habitat.view
     this.list = new WallList(this.names, habitat.icons)
     this.checkRatio = watchSize(canvas, (width, height, ratio) => {
@@ -48,7 +47,7 @@ export class WallApps {
     this.showList()
   }
 
-  receive({ run, cores, memory, signedIn, processes }: ProcessUpdate): void {
+  receive({ run, cores, memory, signedIn, gpu, processes }: ProcessUpdate): void {
     this.memory = memory
     if (!processes) return this.showList() // 次に読めるまで、前の値のまま見せる
     const now = performance.now()
@@ -57,7 +56,7 @@ export class WallApps {
     this.receivedAt = now
     this.run = run
     this.cores = cores
-    this.model.receive(processes, missed || isLong(this.drawnAt), missed, { cores, signedIn })
+    this.model.receive(processes, missed || isLong(this.drawnAt), missed, { cores, signedIn, gpu })
     this.showList()
   }
 

@@ -1,9 +1,9 @@
-/** プロセスの水槽と森。動いているプロセスを、生き物や木として描くのに要る分だけにしたもの。 */
+/** プロセスの水槽、森、星空。動いているプロセスを、生き物や木や星として描くのに要る分だけにしたもの。 */
 
 import type { MemoryUse } from './pc'
 
 /** 動いているアプリを見せる場所。 */
-export const APP_PLACES = ['tank', 'forest'] as const
+export const APP_PLACES = ['tank', 'forest', 'sky'] as const
 export type AppPlace = (typeof APP_PLACES)[number]
 
 /** 生き物の種類。small=ブラウザー、big=ゲーム、shrimp=Windowsの裏方や常駐するもの、fish=そのほか。 */
@@ -21,7 +21,7 @@ export interface ProcessStatus {
   cpu: number | null
   /** 見えている窓を、Windowsが「応答なし」と見なしているか。 */
   hung: boolean
-  /** 動いている長さ(秒)。森を見ていないか、読めなければnull。 */
+  /** 動いている長さ(秒)。森か星空を見ていないか、読めなければnull。 */
   age: number | null
 }
 
@@ -32,13 +32,15 @@ export interface ProcessUpdate {
   cores: number
   /** PC全体のメモリ。 */
   memory: MemoryUse
-  /** サインインしてからの長さ(秒)。森を見ていないか、読めなければnull。 */
+  /** サインインしてからの長さ(秒)。森か星空を見ていないか、読めなければnull。 */
   signedIn: number | null
+  /** このアプリの分を除いた、GPUの使用率(%)。星空を見ていないか、読めなければnull。 */
+  gpu: number | null
   /** 読めなければnull。 */
   processes: ProcessStatus[] | null
 }
 
-/** 魚や木を選んだときに、その分だけを調べたもの。本物かどうかは確かめていない。 */
+/** 魚や木や星を選んだときに、その分だけを調べたもの。本物かどうかは確かめていない。 */
 export interface ProcessDetail {
   /** 実行ファイルの説明文と会社名。読めないか、まとめた中で違っていればnull。 */
   description: string | null

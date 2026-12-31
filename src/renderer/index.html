@@ -100,6 +100,10 @@
             <button class="wall-set" data-wall="forest">壁紙にする</button>
             <p role="status" hidden></p>
           </div>
+          <div class="wall sky-only">
+            <button class="wall-set" data-wall="sky">壁紙にする</button>
+            <p role="status" hidden></p>
+          </div>
         </section>
         <section id="tank-scenes" hidden>
           <p>見本</p>
@@ -193,12 +197,15 @@
       <div id="apps-open">
         <button id="tank-open">プロセスの水槽を見る</button>
         <button id="forest-open">プロセスの森を見る</button>
+        <button id="sky-open">プロセスの星空を見る</button>
       </div>
     </footer>
     <footer class="at-city">
       <div id="city-info"></div>
     </footer>
+    <p id="replay-clock" class="sky-only"><b id="replay-time"></b><span id="replay-note"></span></p>
     <footer class="at-tank">
+      <button id="replay" class="sky-only"></button>
       <div id="tank-info"></div>
     </footer>
     <p id="mark"><b>%APP_NAME%</b>%COPYRIGHT%</p>

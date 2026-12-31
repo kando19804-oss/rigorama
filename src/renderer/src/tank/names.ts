@@ -13,7 +13,7 @@ const WINDOWS_NAMES = [
   ...['SecurityHealthService', 'SecurityHealthSystray']
 ]
 
-/** 水槽と森に出す名前。隠している間は、「アプリ 1」のような呼び名に変える。 */
+/** 水槽、森、星空に出す名前。隠している間は、「アプリ 1」のような呼び名に変える。 */
 export class TankNames extends NameMask {
   constructor() {
     super([...WINDOWS_NAMES, APP_NAME, `${APP_NAME}.Sensors`])

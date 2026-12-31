@@ -220,6 +220,7 @@ describe('水槽を開いている間の読み取り', () => {
     const close = vi.fn()
     const ages = vi.fn((): { name: string; value: number }[] | null => [{ name: 'app1:1', value: 100 }])
     const signIn = vi.fn((): number | null => Date.now() - 3600_000)
+    const gpu = { read: vi.fn((_skip: ReadonlySet<number>): number | null => 30), close: vi.fn() }
     const sources: ProcessSources = {
       counters: () => ({ read, close }),
       programs: () => programs(own),
@@ -227,10 +228,12 @@ describe('水槽を開いている間の読み取り', () => {
       memory: () => MEMORY,
       ages,
       signIn,
+      gpu: () => gpu,
+      ownPids: () => new Set([7]),
       localDrives: () => ['C:']
     }
     const received: ProcessUpdate[] = []
-    return { read, close, ages, signIn, received, sources, monitor: new ProcessMonitor((u) => received.push(u), sources) }
+    return { read, close, ages, signIn, gpu, received, sources, monitor: new ProcessMonitor((u) => received.push(u), sources) }
   }
 
   it('開くとすぐに1回目を返し、その後は1秒ごとに知らせる', () => {
@@ -324,6 +327,37 @@ describe('水槽を開いている間の読み取り', () => {
     expect([agesOf(received.at(-1)!), received.at(-1)!.signedIn]).toEqual([[null, null, null], null])
     monitor.watchAges(true)
     expect(agesOf(monitor.join())).toEqual([999, null, 0.5])
+  })
+
+  it('GPUの使用率は、星空を見ている間だけ、自分の分を除いて読む', () => {
+    const { monitor, received, gpu } = setUp()
+    monitor.join()
+    vi.advanceTimersByTime(2000)
+    expect([received.at(-1)!.gpu, gpu.read.mock.calls.length]).toEqual([null, 0])
+    monitor.watchGpu(true)
+    vi.advanceTimersByTime(1000)
+    expect(received.at(-1)!.gpu).toBeNull() // 前回との差で決まるので、初めの1回は分からない
+    vi.advanceTimersByTime(1000)
+    expect(received.at(-1)!.gpu).toBe(30)
+    expect(gpu.read).toHaveBeenLastCalledWith(new Set([7]))
+    monitor.watchGpu(false)
+    expect([monitor.join().gpu, gpu.close.mock.calls.length]).toEqual([null, 1]) // すぐに消える
+    vi.advanceTimersByTime(2000)
+    expect([received.at(-1)!.gpu, gpu.read.mock.calls.length]).toEqual([null, 1])
+  })
+
+  it('GPUの使用率を読めなくても、ほかの値は出し、毎秒はくり返さない', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { monitor, received, gpu } = setUp()
+    gpu.read.mockImplementation(() => {
+      throw new Error('試験')
+    })
+    monitor.watchGpu(true)
+    monitor.join()
+    vi.advanceTimersByTime(5000)
+    expect(received.map((u) => [u.gpu, u.processes?.length])).toEqual(Array(5).fill([null, 2]))
+    expect([gpu.read.mock.calls.length, gpu.close.mock.calls.length]).toEqual([1, 1])
+    warn.mockRestore()
   })
 
   it('途中でPCの時計が直されても、長さの進み方は変わらない', () => {

@@ -82,11 +82,14 @@ class CounterQuery {
   }
 }
 
+/** プロセスと装置ごとの、GPUの使用率。 */
+const GPU_ENGINES = '\\GPU Engine(*)\\Utilization Percentage'
+
 /** PC全体の、ディスクとGPUの忙しさ。 */
 export class PerformanceCounters {
   private readonly query = new CounterQuery()
   private readonly diskIdle = this.query.add('\\PhysicalDisk(_Total)\\% Idle Time')
-  private readonly gpuEngines = this.query.add('\\GPU Engine(*)\\Utilization Percentage')
+  private readonly gpuEngines = this.query.add(GPU_ENGINES)
 
   constructor() {
     this.query.collect()
@@ -142,6 +145,27 @@ export function readProcessAges(): CounterItem[] | null {
   }
 }
 
+/** プロセスごとの、GPUの使用率。 */
+export class GpuCounter {
+  private readonly query = new CounterQuery()
+  private readonly engines = this.query.add(GPU_ENGINES)
+
+  /** 使用率は前回との差で決まるので、1回は読んでおく。 */
+  constructor() {
+    this.query.collect()
+  }
+
+  /** skipの番号のプロセスを除いた、使用率(%)。読めなければnull。 */
+  read(skip: ReadonlySet<number>): number | null {
+    const engines = this.query.collect() ? this.query.array(this.engines) : null
+    return engines && gpuUsage(engines, skip)
+  }
+
+  close(): void {
+    this.query.close()
+  }
+}
+
 /** 名前は同じ領域の後ろに置かれ、先頭の表からアドレスで指されている。 */
 export function decodeItems(items: Buffer, address: bigint, count: number): CounterItem[] {
   const result: CounterItem[] = []
@@ -159,11 +183,13 @@ export function decodeItems(items: Buffer, address: bigint, count: number): Coun
 
 /**
  * タスクマネージャーと同じ考え方で、GPUの使用率にする。
- * 値はプロセスごとに分かれているので装置ごとに足し、いちばん忙しい装置を採る。
+ * 値はプロセスごとに分かれているので装置ごとに足し、いちばん忙しい装置を採る。skipの番号のプロセスは数えない。
  */
-export function gpuUsage(engines: readonly CounterItem[]): number | null {
+export function gpuUsage(engines: readonly CounterItem[], skip: ReadonlySet<number> = new Set()): number | null {
   const byEngine = new Map<string, number>()
-  for (const { name, value } of engines) {
+  for (const { name, value: used } of engines) {
+    // 除いても装置は数え、ほかに何も使っていないことと、読めないことを分ける
+    const value = skip.has(Number(/^pid_(\d+)_/.exec(name)?.[1])) ? 0 : used
     const engine = /luid_\w+?_phys_\d+_eng_\d+/i.exec(name)?.[0]
     if (engine) byEngine.set(engine, (byEngine.get(engine) ?? 0) + value)
   }

@@ -3,6 +3,7 @@ import '@fontsource/ibm-plex-sans-jp/600.css'
 import '@fontsource/ibm-plex-sans-jp/700.css'
 import './style.css'
 import type { RigoramaApi } from '../../shared/ipc'
+import { APP_PLACES } from '../../shared/processes'
 import type { ViewSettings } from '../../shared/view'
 import { CITY_TITLE, CityScreen } from './city/screen'
 import { create, element } from './dom'
@@ -78,7 +79,7 @@ async function start(): Promise<void> {
     () => {
       if (apps.isOpen) city.leave() // 街が始まるのを待っていたら、やめる。2つ同時には開かない
       page.toggle('in-tank', apps.isOpen)
-      page.toggle('in-forest', apps.isOpen && apps.place === 'forest')
+      for (const place of APP_PLACES) page.toggle(`at-${place}-place`, apps.isOpen && apps.place === place)
       showPlace()
     },
     closeMenu,
@@ -99,7 +100,7 @@ async function start(): Promise<void> {
     onBlank: closeMenu,
     sound: sonar
   })
-  /** 街か水槽か森を開いていたら閉じて、trueを返す。 */
+  /** 街か、水槽などを開いていたら閉じて、trueを返す。 */
   const leaveOverlays = (): boolean => {
     if (city.isOpen) city.leave()
     else if (apps.isOpen) apps.leave()
@@ -118,7 +119,7 @@ async function start(): Promise<void> {
   }
   const transition = new Transition(
     () => {
-      // 街と水槽と森は、PCの画面の上にだけ重ねる
+      // 街と、水槽などは、PCの画面の上にだけ重ねる
       city.leave()
       apps.leave()
       page.add('moving')
@@ -174,6 +175,7 @@ async function start(): Promise<void> {
     if (e.key !== 'Escape' || e.isComposing) return // 日本語の変換を取り消すEscは別
     if (document.querySelector('dialog[open]')) return
     if (menu.dismiss()) return
+    if (apps.endReplay()) return
     if (leaveOverlays()) return
     if (home.isEditing) home.setEditing(false)
     else transition.go('pc')
@@ -194,7 +196,7 @@ async function start(): Promise<void> {
     if (dive < 1) home.frame(seconds, dive, pc.color, menu.left, still)
     city.frame(seconds, menu.left, still)
     apps.frame(seconds, menu.left, still)
-    // 街か水槽か森に隠れている間は、PCの模型を描かない。値は進める
+    // 街や水槽などに隠れている間は、PCの模型を描かない。値は進める
     pc.frame(seconds, Math.max(city.cover, apps.cover) < 1 ? show : 0, dive === 1, menu.left, still)
     const label = moveLabel()
     if (move.textContent !== label) move.textContent = label
