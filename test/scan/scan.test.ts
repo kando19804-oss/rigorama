@@ -5,7 +5,7 @@ import type { ArpEntry } from '../../src/main/scan/command'
 
 /** 本物のネットワークには触れず、スキャン全体の進み方だけを確かめる。 */
 const fake = vi.hoisted(() => ({
-  arp: [] as (() => ArpEntry[])[],
+  arp: [] as (() => ArpEntry[] | null)[],
   /** pingに答える機器。 */
   alive: [] as string[],
   pinged: [] as string[],
@@ -127,6 +127,15 @@ describe('スキャン全体', () => {
     fake.arp = [() => [], () => [], () => [], () => [phone]]
     const { devices } = await scan(target, () => null)
     expect(devices.map((d) => d.id)).toEqual(['self', phone.mac])
+  })
+
+  it('OSがMACアドレスを見せないときは、途中でもIPだけで知らせ、分からないことを1度だけ伝える', async () => {
+    fake.alive = [phone.ip]
+    fake.arp = [() => null]
+    const { devices, warnings } = await scan(target, () => null)
+    expect(devices.map(({ id, mac }) => [id, mac])).toEqual([['self', target.mac], [`ip:${phone.ip}`, null]])
+    expect(warnings.filter((text) => text.includes('MACアドレス'))).toHaveLength(1)
+    expect(fake.pinged.filter((ip) => ip === phone.ip)).toHaveLength(1) // MACを確かめるための、2度目のpingは送らない
   })
 
   it('居るかどうかを確かめている途中の機器にも、名前を尋ねる', async () => {

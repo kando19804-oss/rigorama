@@ -45,7 +45,8 @@ export interface Commands {
   readonly arpConfirmTime: number
   /** 送り元のIPを決めて送る。 */
   ping(ip: string, source: string, signal?: AbortSignal): Promise<boolean>
-  readArpTable(interfaceAddress: string): Promise<ArpEntry[]>
+  /** OSが、アプリに見せないことにしていればnull。 */
+  readArpTable(interfaceAddress: string): Promise<ArpEntry[] | null>
   readDefaultRoutes(): Promise<DefaultRoute[]>
   /** つなぎ口の、人に分かる名前。Node.jsの返す名前が、そのまま分かるOSでは空。 */
   readPortNames(): Promise<ReadonlyMap<string, string>>

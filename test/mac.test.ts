@@ -8,7 +8,7 @@ import { formatBytes, formatStorage } from '../src/renderer/src/bytes'
 import { CityNames } from '../src/renderer/src/city/names'
 import { SampleWalk } from '../src/renderer/src/city/sample'
 import { backLimit, Crowd } from '../src/renderer/src/crowd'
-import { isBlocked } from '../src/renderer/src/home-screen'
+import { hasNobody } from '../src/renderer/src/home-screen'
 import { heatColor } from '../src/renderer/src/pc/heat'
 import { LaptopView } from '../src/renderer/src/pc/laptop'
 import { LivePc, powerText, readouts, SamplePc } from '../src/renderer/src/pc/model'
@@ -58,17 +58,12 @@ describe('容量の書き方', () => {
 })
 
 describe('許可がないときの案内', () => {
-  const self = { isSelf: true, mac: '00:00:5E:00:53:01' }
-  const other = (mac: string | null) => ({ isSelf: false, mac })
+  const [self, router, printer] = [[true, false], [false, true], [false, false]].map(([isSelf, isGateway]) => ({ isSelf: isSelf!, isGateway: isGateway! }))
 
-  it('1台も見つからないか、ルーターの返事だけが届いて、MACアドレスを読めないときに出す', () => {
-    expect(isBlocked([self])).toBe(true)
-    expect(isBlocked([self, other(null)])).toBe(true)
-  })
-
-  it('MACアドレスを読めた機器があれば、許可されているので出さない', () => {
-    expect(isBlocked([self, other('00:00:5E:00:53:02')])).toBe(false)
-    expect(isBlocked([self, other(null), other('00:00:5E:00:53:02')])).toBe(false)
+  it('自分とルーターのほかに見つからなければ出す', () => {
+    expect(hasNobody([self!])).toBe(true)
+    expect(hasNobody([self!, router!])).toBe(true)
+    expect(hasNobody([self!, router!, printer!])).toBe(false)
   })
 })
 

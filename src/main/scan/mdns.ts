@@ -110,6 +110,9 @@ export class MdnsClient {
     socket.on('message', (message, sender) => this.receive(message, sender.address))
   }
 
+  /** 最後に尋ねたとき、送ることを断られたか。macOSでは、ローカルネットワークの許可がないとこうなる。 */
+  isRefused = false
+
   static async open(
     interfaceAddress: string,
     accept: (ip: string) => boolean,
@@ -190,7 +193,10 @@ export class MdnsClient {
   private send(questions: readonly DnsQuestion[]): void {
     for (let i = 0; i < questions.length; i += QUESTIONS_PER_PACKET) {
       const message = encodeQuery(questions.slice(i, i + QUESTIONS_PER_PACKET))
-      this.socket.send(message, MDNS_PORT, MDNS_ADDRESS, () => {}) // 送れなくても続ける
+      // 送れなくても続ける
+      this.socket.send(message, MDNS_PORT, MDNS_ADDRESS, (error) => {
+        this.isRefused = (error as NodeJS.ErrnoException | null)?.code === 'EHOSTUNREACH'
+      })
     }
   }
 }

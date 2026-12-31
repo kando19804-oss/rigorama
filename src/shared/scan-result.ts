@@ -49,6 +49,8 @@ export interface ScanResult {
   devices: ScannedDevice[]
   /** 一部の方法が使えなかったときの説明。 */
   warnings: string[]
+  /** 機器を探す通信を、OSに断られたか。断られていなければ、ない。 */
+  refused?: true
 }
 
 export const RANDOM_MAC_NOTE = 'MACが変わると別の機器に見えることがある'

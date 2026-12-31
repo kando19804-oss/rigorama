@@ -37,11 +37,19 @@ export function parseArpTable(output: string, interfaceName: string): ArpEntry[]
   })
 }
 
-export async function readArpTable(interfaceAddress: string): Promise<ArpEntry[]> {
+/**
+ * macOS 27からは、Appleの許可を受けたアプリのほかには、1行もない表が返る。見えるときは、少なくとも自分の行がある。
+ * 1台ずつ尋ねても、決まった偽の番号が返る。
+ */
+export async function readArpTable(interfaceAddress: string): Promise<ArpEntry[] | null> {
   const name = ownAddresses().find((own) => own.address === interfaceAddress)?.name
   if (name === undefined) throw new Error('つなぎ口が見つからない')
-  return parseArpTable(await execute(ARP, ['-anl', '-i', name], TIMEOUT), name)
+  const output = await execute(ARP, ['-anl', '-i', name], TIMEOUT)
+  return isHidden(output) ? null : parseArpTable(output, name)
 }
+
+/** 見出しだけで、中身のない表か。 */
+export const isHidden = (output: string): boolean => output.trim().split('\n').length <= 1
 
 const ownAddresses = (): { name: string; address: string }[] =>
   Object.entries(networkInterfaces()).flatMap(([name, infos = []]) =>

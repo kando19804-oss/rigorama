@@ -21,6 +21,8 @@ const UPDATE_INTERVAL = 300
 /** 名前の問い合わせへの返事を待つ時間(ミリ秒)。 */
 const REPLY_WAIT = 1500
 
+const MACS_HIDDEN = 'この版のmacOSでは、機器のMACアドレスとメーカーは分かりません'
+
 export async function findTargets(): Promise<ScanTarget[]> {
   const [routes, names] = await Promise.all([
     readDefaultRoutes()
@@ -86,6 +88,8 @@ export async function scan(
 
   // 応答しなくなった機器は途中で一覧から消えるので、いちど見えたMACは覚えておく
   const arp = new Map<string, ArpEntry>()
+  /** OSが、機器のMACアドレスを見せないか。 */
+  let macsHidden = false
   const ownIps = new Set(
     Object.values(networkInterfaces()).flatMap((infos) => infos?.map((i) => i.address) ?? [])
   )
@@ -108,7 +112,7 @@ export async function scan(
   let reported = ''
   const report = (): void => {
     // MACが分かる前に知らせると、後から別の機器に見えてしまう
-    const devices = merge().filter((d) => d.mac !== null || d.isSelf)
+    const devices = merge().filter((d) => d.mac !== null || d.isSelf || macsHidden)
     const snapshot = JSON.stringify(devices)
     if (snapshot === reported) return
     reported = snapshot
@@ -118,7 +122,9 @@ export async function scan(
   signal.addEventListener('abort', () => clearInterval(reporting), { once: true })
 
   const readArp = async (): Promise<string[]> => {
-    const entries = (await readArpTable(target.address)).filter((e) => accept(e.ip))
+    const table = await readArpTable(target.address)
+    macsHidden = table === null
+    const entries = (table ?? []).filter((e) => accept(e.ip))
     for (const entry of entries) arp.set(entry.ip, entry)
     return entries.map((e) => e.ip)
   }
@@ -176,7 +182,8 @@ export async function scan(
   for (const ip of lastArp ?? []) saw(ip, 'arp')
   // 終わる直前に答えた機器は、まだARPテーブルに載っていないことがある
   const withoutMac = others().filter((ip) => !arp.has(ip) && !ownIps.has(ip))
-  if (withoutMac.length) {
+  if (macsHidden) warnings.push(MACS_HIDDEN)
+  else if (withoutMac.length) {
     await forEachLimited(withoutMac, PING_CONCURRENCY, signal, async (ip) => {
       await ping(ip, target.address, signal).catch(() => false)
     })
@@ -199,7 +206,8 @@ export async function scan(
       gateway: target.gateway
     },
     devices: merge(),
-    warnings
+    warnings,
+    ...(mdns?.isRefused ? { refused: true } : {})
   }
 }
 

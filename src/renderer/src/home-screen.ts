@@ -250,9 +250,9 @@ export class HomeScreen {
       this.show({ model: session.model, session, sample: false, warnings: [] })
       this.refreshButtons(choices)
       this.hooks.onShowHome()
-      const { devices, warnings } = await this.api.startScan(target.id)
+      const { devices, warnings, refused } = await this.api.startScan(target.id)
       session.finish(devices)
-      if (onMac && isBlocked(devices)) this.alone.open()
+      if (onMac && (refused || hasNobody(devices))) this.alone.open()
       this.shown.warnings.push(...warnings)
       void this.countNetworks()
     } catch (error) {
@@ -373,12 +373,9 @@ export class HomeScreen {
   }
 }
 
-/**
- * macOSに、機器を探すことを止められていそうか。止められても失敗にはならず、ルーターだけは返事をすることがある。
- * ただし、MACアドレスは1台も読めなくなる。許可されていれば、返事をした機器のMACアドレスは必ず読める。
- */
-export const isBlocked = (devices: readonly Pick<ScannedDevice, 'isSelf' | 'mac'>[]): boolean =>
-  devices.every(({ isSelf, mac }) => isSelf || mac === null)
+/** 自分とルーターのほかに、1台も見つからなかったか。macOSに止められていても、ルーターだけは返事をする。 */
+export const hasNobody = (devices: readonly Pick<ScannedDevice, 'isSelf' | 'isGateway'>[]): boolean =>
+  devices.every(({ isSelf, isGateway }) => isSelf || isGateway)
 
 /** 読み上げが毎コマ走らないように、内容が変わったときだけ書き換える関数にする。 */
 function onChange<A extends unknown[]>(

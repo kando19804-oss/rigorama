@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseArpTable, parsePortNames, parseRoute } from '../../../src/main/mac/network'
+import { isHidden, parseArpTable, parsePortNames, parseRoute } from '../../../src/main/mac/network'
 import { isPingReply } from '../../../src/main/scan/windows'
 
 // アドレスはすべて架空。MACは文書用に予約された 00:00:5E:00:53:xx を使う。
@@ -22,6 +22,12 @@ describe('arpの出力', () => {
       { ip: '192.168.50.20', mac: '00:00:5E:00:53:14' },
       { ip: '192.168.50.30', mac: '00:00:5E:00:53:1E' }
     ])
+  })
+
+  it('見出しだけなら、macOSが見せないことにしている', () => {
+    expect(isHidden(`${ARP.split('\n')[0]}\n`)).toBe(true)
+    expect(isHidden('')).toBe(true)
+    expect(isHidden(ARP)).toBe(false)
   })
 
   it('壊れた出力からは、何も取り出さない', () => {
