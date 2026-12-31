@@ -99,10 +99,11 @@ export class ForestView implements HabitatView {
 
   resize(width: number, height: number, ratio: number): void {
     this.space.resize(width, height)
+    // 大きさだけが変わったときは、描き直すまで、前の絵を伸び縮みさせて使う
+    if (ratio !== this.ratio) this.shelf.keep(new Set())
     this.ratio = ratio
     fitPage(this.g, width, height, ratio)
     this.scenery.resize(ratio)
-    this.shelf.keep(new Set())
   }
 
   release(): void {
@@ -117,7 +118,6 @@ export class ForestView implements HabitatView {
     const { g, space } = this
     this.time = still ? 0 : model.time
     this.still = still
-    this.paintUntil = performance.now() + PAINT_TIME
     const isNew = this.scenery.prepare(model.depth)
     if (isNew || this.skyTurn-- <= 0) {
       this.paintSky(model.depth)
@@ -126,6 +126,8 @@ export class ForestView implements HabitatView {
     g.globalAlpha = 1
     g.drawImage(this.sky.canvas, 0, 0, space.width, space.height)
 
+    // 動きを減らす設定では、次のコマまで間があるので、一度に描ききる
+    this.paintUntil = still ? Infinity : performance.now() + PAINT_TIME
     const plants = [...model.trees.values(), ...model.mushrooms.values()]
     this.shelf.keep(new Set([...plants, ...model.leaving]))
     this.placed = plants.map((plant) => this.place(plant))

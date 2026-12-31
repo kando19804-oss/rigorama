@@ -186,9 +186,28 @@ describe('木とキノコの出入り', () => {
     const now = [process(1, 'a')]
     const chosen = model.mushrooms.get('shrimp a')!
     model.receive(now, false, false, PC)
-    model.receive(now, false, false, PC)
     expect([model.mushrooms.size, model.trees.size, model.motes.length]).toEqual([0, 1, 0])
-    expect(model.find(chosen)).toBe(treeOf(model, 'a'))
+    expect(model.find(chosen)).toBe(treeOf(model, 'a')) // 選んでいても、欄が閉じない
+    expect(treeOf(model, 'a').height).toBeGreaterThan(1)
+  })
+
+  it('長さを読めなければ、始まるところを見ていたものだけを、芽から育てる', () => {
+    const list = many(120, (i) => process(i, `app${i}`, { age: null, memory: (i + 5) * MB }))
+    const model = openForest(list)
+    const old = model.summon('fish app0')! // 多すぎて、立てていなかったもの
+    expect(old.height).toBeCloseTo(heightOf('fish', 5 * MB))
+    const late = openForest([])
+    const next = [process(1, 'late', { age: null })]
+    for (let s = 0; s < 5; s++) late.receive(next, false, false, PC)
+    late.arrange()
+    expect(treeOf(late, 'late').height).toBeLessThan(1)
+    for (let s = 0; s < 600; s++) late.receive(next, false, false, PC)
+    late.arrange() // 動きを減らす設定でも育つ
+    expect(treeOf(late, 'late').height).toBeCloseTo(heightOf('fish', 50 * MB))
+    const slept = openForest([])
+    for (let s = 0; s < 5; s++) slept.receive(next, false, false, PC)
+    slept.receive(next, true, true, PC) // 値が届かなかった間の長さは、分からない
+    expect(treeOf(slept, 'late').height).toBeCloseTo(heightOf('fish', 50 * MB))
   })
 })
 
@@ -210,10 +229,13 @@ describe('木の場所', () => {
   })
 
   it('ゲームは草地の奥に立ち、いくつあっても重ならない', () => {
-    const model = openForest(many(4, (i) => process(i, `game${i}`, { kind: 'big' })))
+    const model = openForest(many(9, (i) => process(i, `game${i}`, { kind: 'big' })))
     const spots = [...model.trees.values()].map(({ u, d }) => `${u} ${d}`)
-    expect(new Set(spots).size).toBe(4)
+    expect(new Set(spots).size).toBe(9)
     expect([...model.trees.values()].every(({ d }) => d > 21)).toBe(true)
+    const two = openForest(many(2, (i) => process(i, `game${i}`, { kind: 'big' })))
+    const [left, right] = [...two.trees.values()].map(({ u }) => u).sort((a, b) => a - b)
+    expect(right! - left!).toBeGreaterThan(0.8) // 葉が重ならないように、離れて立つ
   })
 
   it('100本まで。要注意のものと、選んだものは、メモリが少なくても必ず立てる', () => {
@@ -235,6 +257,25 @@ describe('木の場所', () => {
     expect(model.trees.has('fish app1')).toBe(false)
     expect(model.motes.filter((m) => m.climb > 0)).toEqual([]) // 数を減らしただけなので、散らさない
     expect(model.summon('知らない鍵')).toBeNull()
+  })
+
+  it('選んだものの種類が後から変わっても、メモリが少ないからと消さない', () => {
+    const all = many(130, (i) => process(i, `app${i}`, { memory: (i + 5) * MB }))
+    const model = openForest([{ ...all[0]!, kind: 'shrimp' }, ...all.slice(1)])
+    const chosen = model.mushrooms.get('shrimp app0')!
+    model.pinned = chosen.app.key
+    model.receive(all, false, false, PC)
+    expect(model.find(chosen)).toBe(treeOf(model, 'app0'))
+  })
+
+  it('一瞬だけ動くものがあっても、立っている木は消えない', () => {
+    const list = many(103, (i) => process(i, `app${i}`, { memory: (i + 5) * MB }))
+    const model = openForest(list)
+    const standing = [...model.trees.keys()]
+    for (let i = 0; i < 20; i++) {
+      model.receive(i % 2 ? list : [...list, process(1000 + i, 'once', { memory: 300 * MB, age: 0 })], false, false, PC)
+      expect([...model.trees.keys()]).toEqual(standing)
+    }
   })
 
   it('境目で少し増え減りしても、立つ木を入れ替えない', () => {
@@ -265,6 +306,32 @@ describe('要注意の姿', () => {
     expect(treeOf(model, 'a').alarm).toBeGreaterThan(0.95)
     run(model, well, 6)
     expect(treeOf(model, 'a').chill).toBeLessThan(0.05)
+  })
+
+  it('枯れ葉は1回だけ落とし、量はコマの速さで変わらない', () => {
+    const counts = [10, 30, 144].map((rate) => {
+      const model = openForest([process(1, 'a')])
+      const ill = [process(1, 'a', { hung: true })]
+      model.receive(ill, false, false, PC)
+      model.step(1 / rate)
+      const { length } = model.motes
+      for (let i = 0; i < rate; i++) model.step(1 / rate)
+      expect(model.motes.length).toBeLessThanOrEqual(length)
+      return length
+    })
+    expect(counts[0]).toBeGreaterThan(5)
+    expect(new Set(counts).size).toBe(1)
+  })
+
+  it('開いたときや、見ていない間に固まったものは、もう葉が落ちた後にする', () => {
+    const ill = [process(1, 'a', { hung: true })]
+    const [opened, hidden] = [openForest(ill), openForest([process(1, 'a')])]
+    hidden.receive(ill, true, false, PC)
+    for (const model of [opened, hidden]) {
+      expect(treeOf(model, 'a').chill).toBe(1)
+      model.step(1 / 30)
+      expect(model.motes).toEqual([])
+    }
   })
 
   it('メモリが増え続けると、900MBでツタがいちばん上に届く', () => {
@@ -439,6 +506,29 @@ describe('鹿', () => {
       }
     }
     expect(nearest).toBeGreaterThan(0.5)
+  })
+
+  it('逃げるときも、木を通り抜けない', () => {
+    for (const [width, height] of [[1280, 800], [1920, 1040]] as const) {
+      const model = openForest(new SampleProcesses(seeded(3)).next().processes!.map((p) => ({ ...p, cpu: 0 })), width, height)
+      const { space } = model
+      const trees = [...model.trees.values()].map(({ u, d }) => ({ x: u * space.half(d), d }))
+      let through = 0
+      for (let run = 0; run < 40; run++) {
+        const stag = new Stag(space, seeded(run + 1))
+        for (let i = 0; i < 30 * (15 + run); i++) stag.step(1 / 30, true, model.trees.values())
+        let nearest = Infinity
+        let left = 30 * 12
+        while (stag.isHere && left--) {
+          stag.step(1 / 30, false, model.trees.values())
+          if (stag.deer.fade < 0.5) continue
+          for (const tree of trees) nearest = Math.min(nearest, Math.hypot(tree.x - stag.deer.x * 1.42, tree.d - stag.distance))
+        }
+        expect(stag.isHere).toBe(false)
+        if (nearest < 0.4) through++
+      }
+      expect(through).toBeLessThanOrEqual(1)
+    }
   })
 
   it('隠れていた間のことは見せない。静かなら草地にいて、そうでなければいない', () => {

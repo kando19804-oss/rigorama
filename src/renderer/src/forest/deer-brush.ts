@@ -11,6 +11,8 @@ const CIRCLE = Math.PI * 2
 /** 肩の高さの何倍まで、絵が広がるか。上には角がある分、少し広くする。 */
 const REACH = 1.75
 const LIFT = 1.12
+/** 紙を広げる単位(ピクセル)。近づくたびに、少しずつ作り直さないようにする。 */
+const PAGE_STEP = 256
 
 /** 森の座標から、画面の位置と、その距離での1の長さを求める。 */
 export type Project = (x: number, y: number, d: number) => readonly [x: number, y: number, scale: number]
@@ -35,7 +37,7 @@ export class DeerBrush {
     const [cx, cy, scale] = project(deer.x, 0.9, deer.d)
     const reach = Math.ceil(scale * REACH)
     const side = Math.ceil(reach * 2 * ratio)
-    if (canvas.width < side) canvas.width = canvas.height = side
+    if (canvas.width < side) canvas.width = canvas.height = Math.ceil(side / PAGE_STEP) * PAGE_STEP
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.globalCompositeOperation = 'source-over'
     g.clearRect(0, 0, canvas.width, canvas.height)

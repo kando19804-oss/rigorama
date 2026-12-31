@@ -34,7 +34,7 @@ const BEYOND = 34
 /** 動きを減らす設定で、立たせておく場所。 */
 const POSE = { x: -0.7, d: 11.6, yaw: 0.15 }
 /** 出入りの道の候補の数。 */
-const DOORS = 18
+const DOORS = 60
 
 /** PCが静かな間だけ、草地に出てくる鹿。押しても、何も起きない。 */
 export class Stag {
@@ -185,8 +185,9 @@ export class Stag {
     const off = turnBetween(deer.yaw, Math.atan2(dd, dx))
     const limit = deer.running ? 2.8 : 1.15
     deer.veer = clamp(off * (deer.running ? 3.4 : 1.9), -limit, limit)
-    // 大きく曲がる間は、ゆっくり歩く
-    deer.wish = far < 0.5 ? 0 : speed * (deer.running ? 1 : clamp(1.25 - Math.abs(off) * 0.55, 0.38))
+    // 大きく曲がる間は、ゆっくり進む。走るときに弧が大きくふくらむと、選んだ道から外れて、木を通り抜ける
+    const ease = deer.running ? clamp(1.25 - Math.abs(off) * 1.2, 0.12) : clamp(1.25 - Math.abs(off) * 0.55, 0.38)
+    deer.wish = far < 0.5 ? 0 : speed * ease
     return far < 0.55
   }
 

@@ -315,8 +315,11 @@ function registerHandlers(): void {
   handle(CHANNELS.stopCity, () => cities.stop())
   handle(CHANNELS.startProcesses, (_event, place: unknown) => {
     viewers.place = oneOf(place, APP_PLACES, 'place')
-    processes.watchAges(readingFor(viewers).ages)
-    return processes.join()
+    const reading = readingFor(viewers)
+    processes.watchAges(reading.ages)
+    const first = processes.join()
+    if (reading.processes === 'paused') processes.pause() // 押した直後に、窓が最小化された
+    return first
   })
   handle(CHANNELS.stopProcesses, () => adjustReading({ place: null }))
   handle(CHANNELS.describeProcesses, (_event, ids: unknown) => processes.describe(ids))

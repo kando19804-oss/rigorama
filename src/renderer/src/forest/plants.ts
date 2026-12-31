@@ -32,6 +32,8 @@ export interface Tree extends Rooted {
   ivy: number
   /** CPUを使い続けて、風が吹いたように揺れる度合い(0〜1)。 */
   gale: number
+  /** 固まったときの枯れ葉を、もう落としたか。 */
+  shed: boolean
 }
 
 /** Windowsの裏方を表すキノコ。 */
@@ -111,8 +113,13 @@ function gather(count: number, make: () => Spot, isGood: (spot: Spot) => boolean
 
 /** 木の場所を決める。keyは、アプリの名前。候補は名前から決まる。高い木ほど、奥に立てる。 */
 export function treeSpot(key: string, kind: Creature, height: number, young: boolean, taken: readonly Spot[]): Spot {
-  if (kind === 'big') return { ...loneliest(STAGE, taken.filter((o) => STAGE.some((s) => s.u === o.u && s.d === o.d)), () => 0) }
   const random = seeded(hash(`${key}木`))
+  if (kind === 'big') {
+    const isTaken = ({ u, d }: Spot): boolean => taken.some((other) => other.u === u && other.d === d)
+    const free = STAGE.filter((spot) => !isTaken(spot))
+    if (free.length) return { ...loneliest(free, STAGE.filter(isTaken), () => 0) }
+    return loneliest(gather(CHOICES, () => ({ d: between(random, 21.5, 29), u: between(random, -0.95, 0.95) }), () => true), taken, () => 0)
+  }
   const tall = clamp(((young ? Math.max(height, HOPE) : height) - 2) / 6)
   const near = 7.6 + 4.9 * tall
   const deep = 17 + 3 * tall

@@ -88,9 +88,12 @@ interface Known {
   kind: Creature
   /** 場所を読めず、種類を決められなかったか。 */
   blind: boolean
-  /** 始まった時刻(1970年からのミリ秒)。読めなかったらnull。まだ読んでいなければ、ない。 */
+  /** 始まった時刻。clockの値で持つ。読めなかったらnull。まだ読んでいなければ、ない。 */
   startedAt?: number | null
 }
+
+/** 長さを数える時計(ミリ秒)。PCの時計が後から直されても、進み方が変わらない。スリープの間も進む。 */
+const clock = (): number => performance.now()
 
 /** 前に見たプロセスと突き合わせ、印と種類を付ける。 */
 export class ProcessTracker {
@@ -137,7 +140,7 @@ export class ProcessTracker {
    * 始まった時刻に直して覚え、後は計算する。
    */
   addAges(processes: readonly ProcessStatus[], read: () => readonly CounterItem[] | null): ProcessStatus[] {
-    const now = Date.now()
+    const now = clock()
     const entries = [...this.known]
     if (entries.some(([, { startedAt }]) => startedAt === undefined)) {
       const ages = new Map(read()?.map(({ name, value }) => [name, value]))
@@ -221,6 +224,7 @@ export class ProcessMonitor {
   private run = 0
   /** 動いている長さも読むか。 */
   private aged = false
+  /** サインインした時刻。clockの値で持つ。 */
   private signedInAt: number | null = null
   /** 最後に読んだ値。休んでいる間は、古くなるので持たない。 */
   latest: ProcessUpdate | null = null
@@ -248,9 +252,12 @@ export class ProcessMonitor {
   watchAges(on: boolean): void {
     if (on === this.aged) return
     this.aged = on
-    this.signedInAt = on ? this.attempt('サインインした時刻', () => this.sources.signIn()) : null
+    const signIn = on ? this.attempt('サインインした時刻', () => this.sources.signIn()) : null
+    this.signedInAt = signIn === null ? null : clock() - Math.max(0, Date.now() - signIn)
     if (!on) this.tracker?.forgetAges()
-    else if (this.latest) this.latest = this.update(this.latest.processes && this.withAges(this.latest.processes))
+    // 今ある値にも足すか、消す
+    const processes = this.latest?.processes?.map((p) => ({ ...p, age: null }))
+    if (this.latest) this.latest = this.update(processes ? this.withAges(processes) : null)
   }
 
   /** 前のものが残っていたら、止めてから始める。 */
@@ -384,7 +391,7 @@ export class ProcessMonitor {
 
   private update(processes: ProcessStatus[] | null): ProcessUpdate {
     const { run, signedInAt } = this
-    const signedIn = signedInAt === null ? null : Math.max(0, (Date.now() - signedInAt) / 1000)
+    const signedIn = signedInAt === null ? null : (clock() - signedInAt) / 1000
     return { run, cores: Math.max(1, cpus().length), memory: this.sources.memory(), signedIn, processes }
   }
 }

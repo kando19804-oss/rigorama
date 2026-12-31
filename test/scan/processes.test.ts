@@ -319,10 +319,22 @@ describe('水槽を開いている間の読み取り', () => {
     expect(signIn).toHaveBeenCalledTimes(1)
 
     monitor.watchAges(false)
+    expect([agesOf(monitor.join()), monitor.join().signedIn]).toEqual([[null, null, null], null]) // すぐに消える
     vi.advanceTimersByTime(1000)
     expect([agesOf(received.at(-1)!), received.at(-1)!.signedIn]).toEqual([[null, null, null], null])
     monitor.watchAges(true)
     expect(agesOf(monitor.join())).toEqual([999, null, 0.5])
+  })
+
+  it('途中でPCの時計が直されても、長さの進み方は変わらない', () => {
+    const { monitor, received } = setUp()
+    monitor.watchAges(true)
+    monitor.join()
+    for (const hours of [9, -20]) {
+      vi.setSystemTime(Date.now() + hours * 3600_000)
+      vi.advanceTimersByTime(1000)
+    }
+    expect([received.at(-1)!.processes![0]!.age, received.at(-1)!.signedIn]).toEqual([102, 3602])
   })
 
   it('動いている長さなどを読めなくても、ほかの値は出し、毎秒はくり返さない', () => {
