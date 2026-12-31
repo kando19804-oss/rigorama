@@ -2,6 +2,8 @@
 const { app, BrowserWindow, ipcMain } = require('electron')
 const { join } = require('node:path')
 
+// 途中でGPUからCPUに切り替わると、光のにじみ方が変わり、つなぎ目が見えるので、初めからCPUで描く
+app.commandLine.appendSwitch('disable-accelerated-2d-canvas')
 app.setPath('userData', join(__dirname, 'out/profile', String(process.pid)))
 ipcMain.on('log', (_event, text) => console.log(text))
 ipcMain.on('done', (_event, code) => app.exit(code))

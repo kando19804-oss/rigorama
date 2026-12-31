@@ -1,14 +1,14 @@
-/** 5本目のPVの、架空のデスクトップ。アイコン、タスクバーと、壁紙に出るアプリの一覧。 */
+/** 5本目のPVの、架空のデスクトップ。アイコン、タスクバー、開いた窓と、壁紙に出るアプリの一覧。 */
 import { formatBytes } from '../src/renderer/src/bytes'
 import { rgba, type Rgb } from '../src/renderer/src/color'
 import { readouts, type PcModel } from '../src/renderer/src/pc/model'
-import { easeOut, easeOutBack } from '../src/renderer/src/scene/geometry'
+import { easeOutBack } from '../src/renderer/src/scene/geometry'
 import type { App } from '../src/renderer/src/tank/creature'
 import { PANEL_ROOM, sortApps } from '../src/renderer/src/tank/list'
 import { cpuShare, type RowIcons } from '../src/renderer/src/tank/rows'
 import { LIST_TOP, rowsFor } from '../src/renderer/src/wall/fit'
-import { ICON_GAP, PRESS_AT, PULL_AT } from './wall-timeline'
 import { DIM, drawIcon, FONT, HEIGHT, INK, ramp, SCENE, WIDTH, type G } from './parts'
+import { dice } from './tank'
 
 export const TASKBAR = 48
 const SCALE = WIDTH / SCENE.width
@@ -30,9 +30,16 @@ const ICONS: readonly Icon[] = [
 const DOCK: readonly number[] = [1, 3, 2, 4]
 
 const CELL = { x: 66, y: 62, gap: 112, size: 56 }
-/** 押すアイコンと、その真ん中。 */
-const PRESSED = 2
-export const PRESSED_AT = [CELL.x + 6, CELL.y + PRESSED * CELL.gap + 4] as const
+/** 押すアイコンの番号。 */
+export const EDITOR = 3
+export const GAME = 4
+export const iconAt = (index: number): readonly [number, number] => [CELL.x + 6, CELL.y + index * CELL.gap + 4]
+
+/** アイコンを押した時刻。 */
+export interface Press {
+  index: number
+  at: number
+}
 
 function drawGlyph(g: G, { color, shape }: Icon, x: number, y: number, size: number): void {
   g.save()
@@ -63,19 +70,16 @@ function write(g: G, text: string, x: number, y: number, font: string, fill: str
   g.fillText(text, x, y)
 }
 
-/** アイコンとタスクバー。shownは、出ている度合い(0〜1)。 */
-export function drawDesk(g: G, t: number, shown: number): void {
-  if (shown <= 0) return
+/** アイコンとタスクバー。 */
+export function drawDesk(g: G, t: number, presses: readonly Press[]): void {
+  const last = presses.filter(({ at }) => t > at - 0.3).at(-1)
   ICONS.forEach((icon, i) => {
-    const p = ramp(t, PULL_AT + 0.3 + i * ICON_GAP, 0.32)
-    if (p <= 0) return
     const y = CELL.y + i * CELL.gap
-    const since = t - PRESS_AT
     g.save()
-    g.globalAlpha = Math.min(1, p * 2.5) * shown
-    if (i === PRESSED && since > -0.3) {
-      // マウスを乗せると薄く、押すと濃くなる
-      const strength = since < 0 ? 0.14 * ramp(since, -0.3, 0.15) : 0.3
+    if (last?.index === i) {
+      // マウスを乗せると薄く、押すと濃くなる。しばらくしたら戻す
+      const since = t - last.at
+      const strength = since < 0 ? 0.14 * ramp(since, -0.3, 0.15) : 0.3 * (1 - ramp(since, 2.2, 0.4))
       g.beginPath()
       g.roundRect(CELL.x - 54, y - 40, 108, 102, 6)
       g.fillStyle = `rgba(150,215,240,${strength})`
@@ -86,17 +90,15 @@ export function drawDesk(g: G, t: number, shown: number): void {
     }
     g.shadowColor = 'rgba(0,0,0,.55)'
     g.shadowBlur = 10
-    drawGlyph(g, icon, CELL.x, y, CELL.size * easeOutBack(p))
+    drawGlyph(g, icon, CELL.x, y, CELL.size)
     g.shadowColor = 'rgba(0,0,0,.95)'
     g.shadowBlur = 6
     write(g, icon.label, CELL.x, y + 50, '600 15px', INK, 'center')
     g.restore()
   })
 
-  const rise = easeOut(ramp(t, PULL_AT + 0.25, 0.5))
-  const y = HEIGHT - TASKBAR * rise
+  const y = HEIGHT - TASKBAR
   g.save()
-  g.globalAlpha = shown
   g.fillStyle = 'rgba(13,27,34,.9)'
   g.fillRect(0, y, WIDTH, TASKBAR)
   g.fillStyle = 'rgba(190,235,245,.16)'
@@ -119,11 +121,12 @@ export interface Listed {
   apps: ReadonlyMap<string, App>
   icons: RowIcons
   cores: number
+  /** 開いたばかりで、目立たせるアプリと、その強さ(0〜1)。 */
+  fresh?: { name: string; strength: number }
 }
 
 /** 壁紙の右の、アプリの一覧。形と言葉は、src/renderer/wall.htmlとstyle.cssに合わせる。 */
-export function drawList(g: G, { apps, icons, cores }: Listed, alpha: number): void {
-  if (alpha <= 0) return
+export function drawList(g: G, { apps, icons, cores, fresh }: Listed): void {
   const own = [...apps.values()].filter((app) => app.kind !== 'shrimp')
   const count = rowsFor(SCENE.height, { top: 0, bottom: TASKBAR / SCALE, left: 0, right: 0 }, 0)
   const rows = sortApps(own, 'memory', (app) => app.name).slice(0, count)
@@ -131,7 +134,6 @@ export function drawList(g: G, { apps, icons, cores }: Listed, alpha: number): v
   const total = 64 * 1024 ** 3
   const width = PANEL_ROOM - 28
   g.save()
-  g.globalAlpha = alpha
   g.scale(SCALE, SCALE)
   g.translate(SCENE.width - 20 - width, LIST_TOP)
   g.beginPath()
@@ -155,6 +157,10 @@ export function drawList(g: G, { apps, icons, cores }: Listed, alpha: number): v
   rows.forEach((app, i) => {
     const y = 84 + i * 32
     const busy = (app.cpu ?? 0) > 0
+    if (app.name === fresh?.name) {
+      g.fillStyle = rgba(app.look.color, 0.34 * fresh.strength)
+      g.fillRect(6, y, width - 12, 32)
+    }
     g.save()
     g.translate(14, y + 6)
     g.strokeStyle = rgba(app.look.color, 1)
@@ -173,13 +179,11 @@ export function drawList(g: G, { apps, icons, cores }: Listed, alpha: number): v
 }
 
 /** 壁紙のPCの中身の、下に並ぶ数字。 */
-export function drawReadouts(g: G, pc: PcModel, alpha: number): void {
-  if (alpha <= 0) return
+export function drawReadouts(g: G, pc: PcModel): void {
   const all = readouts(pc, true)
   const [left, right] = [180, WIDTH - 40]
   const each = (right - left) / all.length
   g.save()
-  g.globalAlpha = alpha
   all.forEach(({ label, value, unit, note, ratio, color }, i) => {
     const [x, y] = [left + i * each, HEIGHT - TASKBAR - 148]
     write(g, label, x, y, '400 17px', DIM)
@@ -194,3 +198,103 @@ export function drawReadouts(g: G, pc: PcModel, alpha: number): void {
   })
   g.restore()
 }
+
+/** 開いた窓の場所。言葉の下に置き、空をなるべく隠さない。 */
+const FRAME = { x: 176, y: 396, width: 330, height: 196, head: 30 }
+
+/** アプリを開いたことが分かる、小さな窓。openは開いた度合い、closingは閉じていく度合い(0〜1)。 */
+export function drawWindow(g: G, index: number, t: number, open: number, closing: number): void {
+  if (open <= 0 || closing >= 1) return
+  const { x, y, width, height, head } = FRAME
+  const icon = ICONS[index]!
+  const size = (0.84 + 0.16 * easeOutBack(open)) * (1 - closing * 0.12)
+  g.save()
+  g.globalAlpha = Math.min(1, open * 2.5) * (1 - closing)
+  g.translate(x + width / 2, y + height / 2)
+  g.scale(size, size)
+  g.translate(-width / 2, -height / 2)
+  g.shadowColor = 'rgba(0,0,0,.6)'
+  g.shadowBlur = 26
+  g.fillStyle = '#101a24'
+  g.beginPath()
+  g.roundRect(0, 0, width, height, 9)
+  g.fill()
+  g.shadowColor = 'transparent'
+  g.clip()
+  if (index === GAME) drawHarbor(g, t, width, height)
+  else drawCode(g, t, open)
+  g.fillStyle = '#1c2a36'
+  g.fillRect(0, 0, width, head)
+  drawGlyph(g, icon, 19, head / 2, 18)
+  write(g, icon.label, 36, head / 2 + 5, '400 14px', INK)
+  g.strokeStyle = DIM
+  g.lineWidth = 1.4
+  g.beginPath()
+  g.moveTo(width - 22, 10)
+  g.lineTo(width - 12, 20)
+  g.moveTo(width - 12, 10)
+  g.lineTo(width - 22, 20)
+  g.stroke()
+  g.beginPath()
+  g.roundRect(0.5, 0.5, width - 1, height - 1, 9)
+  g.strokeStyle = 'rgba(190,235,245,.28)'
+  g.lineWidth = 1
+  g.stroke()
+  g.restore()
+}
+
+const CODE: readonly Rgb[] = [[150, 130, 255], [120, 220, 200], [255, 196, 92], [170, 190, 205]]
+
+/** 書いている途中のコード。 */
+function drawCode(g: G, t: number, open: number): void {
+  const random = dice(77)
+  for (let row = 0; row < 8; row++) {
+    const y = FRAME.head + 18 + row * 18
+    write(g, String(row + 1), 24, y + 5, '400 12px', '#4d6470', 'right')
+    let x = 38 + [0, 1, 2, 2, 1, 2, 1, 0][row]! * 16
+    const words = 2 + Math.floor(random() * 3)
+    for (let i = 0; i < words; i++) {
+      const long = 24 + random() * 52
+      const shown = clampShare(open * 14 + t * 2.4 - row * 1.6 - i * 0.5)
+      g.fillStyle = rgba(CODE[Math.floor(random() * CODE.length)]!, 0.85)
+      g.fillRect(x, y - 3, long * shown, 6)
+      x += long + 9
+    }
+  }
+}
+
+/** 架空のゲーム「スターハーバー」。星の港に、船が入っていく。 */
+function drawHarbor(g: G, t: number, width: number, height: number): void {
+  const sky = g.createLinearGradient(0, 0, 0, height)
+  sky.addColorStop(0, '#1a1038')
+  sky.addColorStop(0.62, '#7a2b62')
+  sky.addColorStop(0.8, '#ff9a6b')
+  sky.addColorStop(1, '#3a1a48')
+  g.fillStyle = sky
+  g.fillRect(0, 0, width, height)
+  const random = dice(31)
+  for (let i = 0; i < 46; i++) {
+    g.fillStyle = `rgba(255,240,250,${0.25 + random() * 0.6})`
+    g.fillRect(random() * width, FRAME.head + random() * 80, 1.6, 1.6)
+  }
+  g.fillStyle = '#ffd9a0'
+  g.beginPath()
+  g.arc(width * 0.7, height * 0.76, 34, Math.PI, 0)
+  g.fill()
+  g.fillStyle = '#1b0f2c'
+  g.fillRect(0, height * 0.77, width, height)
+  for (const [at, tall] of [[0.08, 58], [0.17, 38], [0.27, 74], [0.9, 62]] as const) g.fillRect(width * at, height * 0.78 - tall, 13, tall)
+  const x = width * (0.42 + 0.05 * Math.sin(t * 0.9))
+  const y = height * 0.5 + Math.sin(t * 2.1) * 4
+  g.fillStyle = 'rgba(120,230,255,.55)'
+  g.fillRect(x - 54, y - 1.5, 34, 3)
+  g.fillStyle = '#eefaf9'
+  g.beginPath()
+  g.moveTo(x + 26, y)
+  g.lineTo(x - 18, y - 10)
+  g.lineTo(x - 11, y)
+  g.lineTo(x - 18, y + 10)
+  g.fill()
+}
+
+const clampShare = (v: number): number => Math.max(0, Math.min(1, v))
