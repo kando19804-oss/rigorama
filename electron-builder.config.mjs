@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { stampApp } from './scripts/mach-uuid.ts'
 import { APP_ID, APP_NAME, EXE_NAME } from './src/shared/app.ts'
 
 /** ほかのOSだけで使うファイル。 */
@@ -22,6 +24,10 @@ export default {
   files: ['out/**', '!out/main/scan.js', 'data/**', ...OTHER_FILES, 'package.json'],
   electronLanguages: ['ja', 'en-US'],
   npmRebuild: false,
+  async afterPack({ electronPlatformName, appOutDir, packager }) {
+    if (electronPlatformName !== 'darwin') return
+    await stampApp(join(appOutDir, `${APP_NAME}.app`), APP_NAME, packager.appInfo.version)
+  },
   publish: null,
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],

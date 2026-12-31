@@ -252,8 +252,7 @@ export class HomeScreen {
       this.hooks.onShowHome()
       const { devices, warnings } = await this.api.startScan(target.id)
       session.finish(devices)
-      // macOSの許可がないと、失敗にはならず、何も見つからない
-      if (onMac && isAlone(devices)) this.alone.open()
+      if (onMac && isBlocked(devices)) this.alone.open()
       this.shown.warnings.push(...warnings)
       void this.countNetworks()
     } catch (error) {
@@ -374,9 +373,12 @@ export class HomeScreen {
   }
 }
 
-/** 返事をした機器が、自分のほかに1台もないか。前に見えた記録(ARP)だけの機器は、返事をしたことにならない。 */
-export const isAlone = (devices: readonly Pick<ScannedDevice, 'isSelf' | 'foundBy'>[]): boolean =>
-  devices.every(({ isSelf, foundBy }) => isSelf || foundBy.every((by) => by === 'arp'))
+/**
+ * macOSに、機器を探すことを止められていそうか。止められても失敗にはならず、ルーターだけは返事をすることがある。
+ * ただし、MACアドレスは1台も読めなくなる。許可されていれば、返事をした機器のMACアドレスは必ず読める。
+ */
+export const isBlocked = (devices: readonly Pick<ScannedDevice, 'isSelf' | 'mac'>[]): boolean =>
+  devices.every(({ isSelf, mac }) => isSelf || mac === null)
 
 /** 読み上げが毎コマ走らないように、内容が変わったときだけ書き換える関数にする。 */
 function onChange<A extends unknown[]>(

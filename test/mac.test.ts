@@ -8,7 +8,7 @@ import { formatBytes, formatStorage } from '../src/renderer/src/bytes'
 import { CityNames } from '../src/renderer/src/city/names'
 import { SampleWalk } from '../src/renderer/src/city/sample'
 import { backLimit, Crowd } from '../src/renderer/src/crowd'
-import { isAlone } from '../src/renderer/src/home-screen'
+import { isBlocked } from '../src/renderer/src/home-screen'
 import { heatColor } from '../src/renderer/src/pc/heat'
 import { LaptopView } from '../src/renderer/src/pc/laptop'
 import { LivePc, powerText, readouts, SamplePc } from '../src/renderer/src/pc/model'
@@ -16,7 +16,6 @@ import { TankNames } from '../src/renderer/src/tank/names'
 import { SampleProcesses } from '../src/renderer/src/tank/sample'
 import type { CityUpdate } from '../src/shared/city'
 import type { PcMetrics } from '../src/shared/pc'
-import type { FoundBy } from '../src/shared/scan-result'
 import { MAC_PAGE, wordingFor } from '../src/shared/wording'
 
 const metrics = (more: Partial<PcMetrics> = {}): PcMetrics => ({
@@ -59,14 +58,17 @@ describe('容量の書き方', () => {
 })
 
 describe('許可がないときの案内', () => {
-  const self = { isSelf: true, foundBy: ['self' as FoundBy] }
-  const other = (...foundBy: FoundBy[]) => ({ isSelf: false, foundBy })
+  const self = { isSelf: true, mac: '00:00:5E:00:53:01' }
+  const other = (mac: string | null) => ({ isSelf: false, mac })
 
-  it('返事をした機器がなければ出す。前の記録だけの機器は、返事をしたことにならない', () => {
-    expect(isAlone([self])).toBe(true)
-    expect(isAlone([self, other('arp')])).toBe(true)
-    expect(isAlone([self, other('arp'), other('arp', 'ping')])).toBe(false)
-    expect(isAlone([self, other('mdns')])).toBe(false)
+  it('1台も見つからないか、ルーターの返事だけが届いて、MACアドレスを読めないときに出す', () => {
+    expect(isBlocked([self])).toBe(true)
+    expect(isBlocked([self, other(null)])).toBe(true)
+  })
+
+  it('MACアドレスを読めた機器があれば、許可されているので出さない', () => {
+    expect(isBlocked([self, other('00:00:5E:00:53:02')])).toBe(false)
+    expect(isBlocked([self, other(null), other('00:00:5E:00:53:02')])).toBe(false)
   })
 })
 
