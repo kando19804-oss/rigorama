@@ -1,9 +1,11 @@
 import { cpus } from 'node:os'
 import { win32 } from 'node:path'
 import { GAME_FOLDERS } from '../../shared/city-genre'
+import type { MemoryUse } from '../../shared/pc'
 import type { Creature, ProcessDetail, ProcessStatus, ProcessUpdate } from '../../shared/processes'
 import { cleanText, uniqueTexts } from '../scan/text'
 import { openHungFinder } from './hung'
+import { readMemory } from './memory'
 import { ProcessCounters, type ProcessReading } from './pdh'
 import { openPrograms, type Programs, type VersionInfo } from './programs'
 
@@ -159,6 +161,7 @@ export interface ProcessSources {
   programs(): Programs
   /** 固まっているプロセスの番号を調べる口。 */
   hung(): () => ReadonlySet<number>
+  memory(): MemoryUse
   /** 今つながっている、このPCのドライブ名。例: C: */
   localDrives(): string[]
 }
@@ -167,6 +170,7 @@ export const processSources = (localDrives: () => string[]): ProcessSources => (
   counters: () => new ProcessCounters(),
   programs: openPrograms,
   hung: openHungFinder,
+  memory: readMemory,
   localDrives
 })
 
@@ -314,7 +318,7 @@ export class ProcessMonitor {
   }
 
   private update(processes: ProcessStatus[] | null): ProcessUpdate {
-    return { run: this.run, cores: Math.max(1, cpus().length), processes }
+    return { run: this.run, cores: Math.max(1, cpus().length), memory: this.sources.memory(), processes }
   }
 }
 

@@ -1,6 +1,7 @@
-import { cpus, freemem, totalmem, type CpuInfo } from 'node:os'
-import type { PcMetrics } from '../../shared/pc'
+import { cpus, type CpuInfo } from 'node:os'
+import type { MemoryUse, PcMetrics } from '../../shared/pc'
 import { cpuUsage } from './cpu'
+import { readMemory } from './memory'
 import { NvidiaGpu, type NvidiaReading } from './nvml'
 import { gpuUsage, PerformanceCounters, type CounterItem } from './pdh'
 import type { SensorReading } from './sensors'
@@ -10,7 +11,7 @@ const INTERVAL = 1000
 /** 値の読み取り口。テストでは差し替える。 */
 export interface Sources {
   cpus(): CpuInfo[]
-  memory(): { free: number; total: number }
+  memory(): MemoryUse
   counters: { read(): { diskIdle: number | null; gpuEngines: CounterItem[] | null } } | null
   nvidia: { read(): NvidiaReading } | null
 }
@@ -27,7 +28,7 @@ function openSources(): Sources {
   }
   return {
     cpus,
-    memory: () => ({ free: freemem(), total: totalmem() }),
+    memory: readMemory,
     counters: open('パフォーマンスカウンター', () => new PerformanceCounters()),
     nvidia: open('NVIDIAの情報', () => new NvidiaGpu())
   }
@@ -63,7 +64,7 @@ export class PcMonitor {
     const after = sources.cpus()
     const cpu = cpuUsage(this.before, after)
     this.before = after
-    const { free, total } = sources.memory()
+    const memory = sources.memory()
     const counters = sources.counters?.read()
     const nvidia = sources.nvidia?.read()
     const sensors = this.readSensors()
@@ -72,7 +73,7 @@ export class PcMonitor {
     return {
       cpu: cpu?.total ?? null,
       cores: cpu?.cores ?? null,
-      memory: total > 0 ? { used: total - free, total } : null,
+      memory: memory.total > 0 ? memory : null,
       disk: idle === null ? null : Math.max(0, Math.min(100, 100 - idle)),
       gpu: nvidia?.usage ?? (engines && gpuUsage(engines)),
       cpuTemperature: sensors?.cpuTemperature ?? null,

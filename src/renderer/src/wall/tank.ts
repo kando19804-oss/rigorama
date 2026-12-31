@@ -1,3 +1,4 @@
+import type { MemoryUse } from '../../../shared/pc'
 import type { ProcessUpdate } from '../../../shared/processes'
 import type { WallScene } from '../../../shared/wallpaper'
 import { element, watchSize } from '../dom'
@@ -18,6 +19,7 @@ export class WallTank {
   private readonly checkRatio: () => void
   private readonly model: TankModel
   private cores = 1
+  private memory: MemoryUse | null = null
   private run: number | null = null
   /** 最後に描いた時刻と、値が届いた時刻(ミリ秒)。まだなら-Infinity。 */
   private drawnAt = -Infinity
@@ -37,8 +39,9 @@ export class WallTank {
     this.showList()
   }
 
-  receive({ run, cores, processes }: ProcessUpdate): void {
-    if (!processes) return // 次に読めるまで、前の値のまま泳がせる
+  receive({ run, cores, memory, processes }: ProcessUpdate): void {
+    this.memory = memory
+    if (!processes) return this.showList() // 次に読めるまで、前の値のまま泳がせる
     const now = performance.now()
     const isLong = (since: number): boolean => now - since > MISSED * 1000
     const missed = isLong(this.receivedAt) || run !== this.run // 読み取りが変わると、印も振り直される
@@ -53,8 +56,8 @@ export class WallTank {
     if (still) this.model.arrange()
     else this.model.step(seconds)
     this.checkRatio()
-    const { insets, masked } = this.scene
-    const right = this.space.width - insets.right - (masked ? 0 : PANEL_ROOM)
+    const { insets } = this.scene
+    const right = this.space.width - insets.right - PANEL_ROOM
     this.view.draw(this.model, still, [insets.left, right])
     this.drawnAt = performance.now()
   }
@@ -62,8 +65,11 @@ export class WallTank {
   /** 隠れている間は書き換えない。見えるようになると、updateが呼ばれる。 */
   private showList(): void {
     const { masked, order, insets, resting } = this.scene
-    if (masked) return this.list.hide()
-    if (resting || this.receivedAt === -Infinity) return
+    const bare = masked || this.receivedAt === -Infinity
+    if (bare) this.list.clear()
+    if (resting || !this.memory) return
+    this.list.showMemory(this.memory)
+    if (bare) return
     const { apps, worries } = this.model
     this.list.show(apps, worries, order, this.cores, rowsFor(this.space.height, insets, worries.length))
   }

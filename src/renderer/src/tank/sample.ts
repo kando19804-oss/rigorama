@@ -1,11 +1,15 @@
-import { NO_DETAIL, type Creature, type ProcessDetail, type ProcessStatus } from '../../../shared/processes'
+import type { MemoryUse } from '../../../shared/pc'
+import { NO_DETAIL, type Creature, type ProcessDetail, type ProcessStatus, type ProcessUpdate } from '../../../shared/processes'
 import { between, type Random } from './dice'
 
 export const TANK_SCENES = ['idle', 'game', 'tabs', 'runaway'] as const
 export type TankScene = (typeof TANK_SCENES)[number]
 
 /** 見本のPCの、論理コアの数。 */
-export const SAMPLE_CORES = 20
+const SAMPLE_CORES = 20
+/** 見本のPCのメモリと、待機中に使っている割合。pc/model.tsの見本とそろえる。 */
+const SAMPLE_MEMORY = 64 * 1024 ** 3
+const IDLE_USE = 0.28
 
 interface SampleApp {
   name: string
@@ -105,11 +109,14 @@ export class SampleProcesses {
   private queue: { at: number; app: SampleApp; memory: number; eager: number }[] = []
   private time = 0
   private last = 0
+  /** アプリのほかに、Windows本体などが使っているメモリ。 */
+  private readonly rest: number
 
   constructor(private readonly random: Random = Math.random) {
     for (const a of APPS) {
       for (let i = 0; i < a.count; i++) this.running.push(this.start(a, a.memory * between(random, 0.35, 1.65)))
     }
+    this.rest = SAMPLE_MEMORY * IDLE_USE - this.sum()
   }
 
   setScene(scene: TankScene): void {
@@ -130,7 +137,20 @@ export class SampleProcesses {
   }
 
   /** 1秒進めたときの値。 */
-  next(): ProcessStatus[] {
+  next(): ProcessUpdate {
+    const processes = this.step()
+    return { run: 0, cores: SAMPLE_CORES, memory: this.memory(), processes }
+  }
+
+  private memory(): MemoryUse {
+    return { used: Math.min(SAMPLE_MEMORY * 0.98, this.rest + this.sum()), total: SAMPLE_MEMORY }
+  }
+
+  private sum(): number {
+    return this.running.reduce((sum, { status }) => sum + status.memory, 0)
+  }
+
+  private step(): ProcessStatus[] {
     this.time++
     while (this.queue[0] && this.queue[0].at <= this.time) {
       const { app: a, memory, eager } = this.queue.shift()!

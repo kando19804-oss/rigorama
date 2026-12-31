@@ -39,3 +39,12 @@ footer {
 #tank-list[open] > summary::after {
   content: none;
 }
+
+/* 名前を隠している間は、PC全体のメモリだけを残す */
+#tank-list.bare > :not(#tank-memory) {
+  display: none;
+}
+
+#tank-list.bare {
+  padding-top: 10px;
+}

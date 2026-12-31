@@ -1,17 +1,18 @@
 import type { RigoramaApi } from '../../../shared/ipc'
-import { UNAVAILABLE } from '../../../shared/pc'
+import { UNAVAILABLE, type MemoryUse } from '../../../shared/pc'
 import { NO_DETAIL, type Creature, type ProcessDetail, type ProcessStatus, type ProcessUpdate } from '../../../shared/processes'
 import type { WallSettings } from '../../../shared/wallpaper'
 import { formatBytes } from '../bytes'
 import { create, element, refresh, watchSize } from '../dom'
 import { WAITING } from '../pc/model'
 import type { Dweller } from './creature'
+import { MemoryGauge } from './gauge'
 import { AppList, PANEL_ROOM } from './list'
 import { MISSED, TankModel } from './model'
 import { TankNames } from './names'
 import { QuietTimer } from './quiet'
 import { cpuShare } from './rows'
-import { SAMPLE_CORES, sampleDetail, SampleProcesses, TANK_SCENES } from './sample'
+import { sampleDetail, SampleProcesses, TANK_SCENES } from './sample'
 import { TankSpace } from './space'
 import { TankView, type ClearRange } from './view'
 import { adviceFor } from './worry'
@@ -52,6 +53,7 @@ export class TankScreen {
   private readonly space = new TankSpace()
   private readonly view: TankView
   private readonly list: AppList
+  private readonly gauge = new MemoryGauge()
   private readonly narrow = matchMedia(NARROW)
   private readonly checkRatio: () => void
   private readonly timer = new QuietTimer()
@@ -60,6 +62,7 @@ export class TankScreen {
   private look: TankLook = { masked: false, order: 'memory' }
   private model: TankModel | null = null
   private cores = 1
+  private memory: MemoryUse | null = null
   private sample = false
   private sampleProcesses: SampleProcesses | null = null
   private sampleAge = 0
@@ -198,6 +201,7 @@ export class TankScreen {
     this.list.reset()
     this.model = new TankModel(this.space)
     this.failed = false
+    this.gauge.show((this.memory = null)) // 前に開いたときの値を見せない
     this.receivedAt = this.drawnAt = -Infinity // 初めの1回は、必ず静かに置く
     this.isOpen = true
     this.onToggle()
@@ -207,7 +211,7 @@ export class TankScreen {
     if (this.sample) {
       this.sampleProcesses = new SampleProcesses()
       this.sampleAge = 0
-      this.receive({ run: 0, cores: SAMPLE_CORES, processes: this.sampleProcesses.next() })
+      this.receive(this.sampleProcesses.next())
       this.showScene()
       return
     }
@@ -229,12 +233,14 @@ export class TankScreen {
     }
   }
 
-  private receive({ cores, processes }: ProcessUpdate): void {
+  private receive({ cores, memory, processes }: ProcessUpdate): void {
     const { model } = this
     if (!model) return
     this.failed = processes === null
     this.cores = cores
+    this.memory = memory
     if (processes) this.update(model, processes)
+    else if (!this.timer.quiet) this.gauge.show(memory)
     this.showText()
   }
 
@@ -258,6 +264,7 @@ export class TankScreen {
   }
 
   private showList(): void {
+    this.gauge.show(this.memory)
     if (this.model) this.list.show(this.model.apps, this.cores, this.model.allWorries)
   }
 
@@ -271,7 +278,7 @@ export class TankScreen {
     this.sampleAge += seconds
     if (this.sampleAge < SAMPLE_INTERVAL) return
     this.sampleAge -= SAMPLE_INTERVAL
-    this.receive({ run: 0, cores: SAMPLE_CORES, processes: this.sampleProcesses.next() })
+    this.receive(this.sampleProcesses.next())
   }
 
   /** メニューと右の欄に隠れていない、左右の範囲。 */

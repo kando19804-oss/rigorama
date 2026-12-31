@@ -62,7 +62,7 @@ describe('稼働状況の読み取り', () => {
     let tick = 0
     return {
       cpus: () => [core(30 * tick, 70 * tick++)],
-      memory: () => ({ free: 6, total: 16 }),
+      memory: () => ({ used: 10, total: 16 }),
       counters: { read: () => ({ diskIdle: 95, gpuEngines: [] }) },
       nvidia: { read: () => ({ usage: 40, temperature: 55, fan: 0, power: 80 }) },
       ...overrides

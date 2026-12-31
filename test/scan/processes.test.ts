@@ -13,6 +13,7 @@ import { decodeLanguages, decodeServices, programOf, type Programs } from '../..
 import type { ProcessUpdate } from '../../src/shared/processes'
 
 const WINDOWS = 'C:\\Windows'
+const MEMORY = { used: 10, total: 16 }
 const kind = (name: string, path: string | null) => creatureOf(name, path, WINDOWS)
 
 /** [名前と番号, メモリ, CPU]。CPUを省くと、まだ測れないもの。 */
@@ -213,6 +214,7 @@ describe('水槽を開いている間の読み取り', () => {
       counters: () => ({ read, close }),
       programs: () => programs(own),
       hung: () => () => new Set(),
+      memory: () => MEMORY,
       localDrives: () => ['C:']
     }
     const received: ProcessUpdate[] = []
@@ -290,6 +292,7 @@ describe('水槽を開いている間の読み取り', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.advanceTimersByTime(3000)
     expect(received.map((u) => u.processes?.length ?? null)).toEqual([null, null, 2])
+    expect(received.map((u) => u.memory)).toEqual([MEMORY, MEMORY, MEMORY]) // PC全体のメモリは、いつも出せる
     const broken = new ProcessMonitor(() => {}, {
       ...sources,
       counters: () => {

@@ -12,6 +12,7 @@ import { TankModel } from '../src/renderer/src/tank/model'
 import { TankNames } from '../src/renderer/src/tank/names'
 import { QuietTimer } from '../src/renderer/src/tank/quiet'
 import { cpuShare } from '../src/renderer/src/tank/rows'
+import { memoryTexts } from '../src/renderer/src/tank/gauge'
 import { sampleDetail, SampleProcesses } from '../src/renderer/src/tank/sample'
 import { DEPTH, SURFACE, TankSpace } from '../src/renderer/src/tank/space'
 import { placeTag, type Box } from '../src/renderer/src/tank/tags'
@@ -739,23 +740,32 @@ describe('文字と操作部を消す', () => {
   })
 })
 
+describe('PC全体のメモリ', () => {
+  it('PCの画面と同じ書き方にする', () => {
+    const gb = 1024 ** 3
+    // Windowsが使えるのは、付けた量より少し少ない
+    expect(memoryTexts({ used: 17.94 * gb, total: 63.9 * gb })).toEqual(['17.9 GB', '/ 64 GB'])
+    expect(memoryTexts({ used: 3.96 * gb, total: 7.8 * gb })).toEqual(['4.0 GB', '/ 8 GB'])
+  })
+})
+
 describe('見本', () => {
   const steps = (sample: SampleProcesses, count: number): ProcessStatus[] => {
     let last: ProcessStatus[] = []
-    for (let i = 0; i < count; i++) last = sample.next()
+    for (let i = 0; i < count; i++) last = sample.next().processes!
     return last
   }
 
   it('同じ名前の、別のアプリがない', () => {
     const kinds = new Map<string, Set<Creature>>()
-    for (const p of new SampleProcesses(dice()).next()) kinds.set(p.name, (kinds.get(p.name) ?? new Set()).add(p.kind))
+    for (const p of new SampleProcesses(dice()).next().processes!) kinds.set(p.name, (kinds.get(p.name) ?? new Set()).add(p.kind))
     expect([...kinds.values()].every((k) => k.size === 1)).toBe(true)
     expect(kinds.size).toBeGreaterThan(170)
   })
 
   it('場面を替えると、前の場面のものは終わる', () => {
     const sample = new SampleProcesses(dice())
-    const usual = sample.next().length
+    const usual = sample.next().processes!.length
     sample.setScene('game')
     expect(steps(sample, 5).filter((p) => p.kind === 'big')).toHaveLength(1)
     sample.setScene('tabs')
@@ -766,6 +776,17 @@ describe('見本', () => {
     const after = steps(sample, 2)
     expect(after).toHaveLength(usual)
     expect(after.filter((p) => (p.cpu ?? 0) > 90).map((p) => p.name)).toEqual(['photo-sync'])
+  })
+
+  it('PC全体のメモリは、待機中はPCの画面の見本と同じで、ゲームを始めると増える', () => {
+    const sample = new SampleProcesses(dice())
+    expect(memoryTexts(sample.next().memory)).toEqual(['17.9 GB', '/ 64 GB'])
+    const used = sample.next().memory.used
+    sample.setScene('game')
+    for (let i = 0; i < 30; i++) sample.next()
+    const { memory } = sample.next()
+    expect(memory.used).toBeGreaterThan(used + 5 * 1024 ** 3)
+    expect(memory.used).toBeLessThan(memory.total)
   })
 
   it('説明文があるものと、ないものがある', () => {

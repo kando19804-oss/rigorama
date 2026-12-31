@@ -692,6 +692,37 @@ footer {
   margin-left: auto;
 }
 
+/* 高さは、wall/fit.tsと合わせる */
+#tank-memory {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 6px;
+  align-items: baseline;
+  height: 34px;
+  margin: 0 6px 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+#tank-memory-used {
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+#tank-memory i {
+  grid-column: 1 / -1;
+  height: 4px;
+  background: #1d3a42;
+}
+
+#tank-memory-bar {
+  display: block;
+  height: 100%;
+  background: #62d6f0;
+}
+
 #tank-worry {
   margin: 0 -2px 8px;
   padding: 6px 0 4px;

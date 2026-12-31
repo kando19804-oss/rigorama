@@ -13,12 +13,18 @@ export interface FanPort extends PumpChoice {
   rpm: number
 }
 
+/** Windowsが使っているメモリと、全体のメモリ(バイト)。 */
+export interface MemoryUse {
+  used: number
+  total: number
+}
+
 /** このPCの稼働状況。取れない値はnullにし、推測値は入れない。割合は0〜100。 */
 export interface PcMetrics {
   cpu: number | null
   /** 論理コアごとの使用率。 */
   cores: number[] | null
-  memory: { used: number; total: number } | null
+  memory: MemoryUse | null
   disk: number | null
   gpu: number | null
   cpuTemperature: number | null

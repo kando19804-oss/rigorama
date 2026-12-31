@@ -1,5 +1,7 @@
 /** プロセスの水槽。動いているプロセスを、生き物として描くのに要る分だけにしたもの。 */
 
+import type { MemoryUse } from './pc'
+
 /** 生き物の種類。small=ブラウザー、big=ゲーム、shrimp=Windowsの裏方や常駐するもの、fish=そのほか。 */
 export type Creature = 'small' | 'big' | 'fish' | 'shrimp'
 
@@ -22,6 +24,8 @@ export interface ProcessUpdate {
   run: number
   /** 論理コアの数。 */
   cores: number
+  /** PC全体のメモリ。 */
+  memory: MemoryUse
   /** 読めなければnull。 */
   processes: ProcessStatus[] | null
 }
