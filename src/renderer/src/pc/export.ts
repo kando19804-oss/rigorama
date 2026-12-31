@@ -59,7 +59,8 @@ export class PcExport implements ExportScene {
 
   private drawFrame(canvas: HTMLCanvasElement, view: Figure, pc: PcModel): void {
     view.draw(pc, 1, false)
-    drawHeading(canvas, words.insideTitle, powerText(pc), this.sample ? '　架空のデータです' : '')
+    const power = powerText(pc)
+    drawHeading(canvas, words.insideTitle, power, this.sample ? `${power && '　'}架空のデータです` : '')
     this.drawReadouts(canvas.getContext('2d')!, pc)
     drawCredit(canvas)
   }

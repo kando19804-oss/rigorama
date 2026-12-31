@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <!-- 画面の部品(Chromium)が、JavaScriptを速く動かすのに使う -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <!-- Appleに登録した署名がないので、同梱した部品を読み込むのに要る -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+  </dict>
+</plist>

@@ -322,7 +322,7 @@ function registerHandlers(): void {
   handle(CHANNELS.startSensors, () => (system.helper === null ? 'failed' : sensors.start()))
   handle(CHANNELS.stopSensors, () => sensors.stop())
   handle(CHANNELS.isMeasuring, () => sensors.running)
-  handle(CHANNELS.loadNotices, () => readData('third-party-notices.txt'))
+  handle(CHANNELS.loadNotices, () => readData(system.notices))
   handle(CHANNELS.openDriverSite, () => shell.openExternal(DRIVER_SITE))
   handle(CHANNELS.openProjectSite, () => shell.openExternal(PROJECT_SITE))
   handle(CHANNELS.saveExport, (event, format: unknown, data: unknown) => {

@@ -6,8 +6,8 @@ import type { PcModel } from './model'
 
 /** 開いたノート型。上から見下ろし、少し右を向く。 */
 const POSE: PcPose = {
-  // 揺れの端では、ふたの左の角が、右の角より外に出る
-  ...{ width: 6.1, height: 4.65, center: 0.525, middle: 0.55 },
+  // 揺れの端まで含めた大きさ。ふたの左の角は、右の角より外に出る
+  ...{ width: 6.1, height: 5.2, center: 0.525, middle: 0.568 },
   ...{ yaw: -0.3, stillYaw: -0.3, sway: 0.24 },
   ...{ pitch: 0.66, minPitch: 0.3, maxPitch: 1.2 }
 }
@@ -276,6 +276,6 @@ export class LaptopView extends FigureBrush {
     this.label('GPU', [0.5, 0.17, -1.1], 36, -46)
     this.label('メモリ', [-1.5, 0.12, -0.9], -96, -30)
     this.label('SSD', [1.7, 0.11, -0.9], 66, -20)
-    this.label('電池', [-1.8, 0.05, 1.2], -40, 52)
+    this.label('電池', [-1.8, 0.05, 1.2], -40, 30)
   }
 }

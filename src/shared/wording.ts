@@ -63,6 +63,7 @@ export const MAC_PAGE = {
       'ディスクの中身を街にした立体図。最上位のフォルダーが街区、その1つ下のフォルダーがビルで、高さが容量を表す'
   },
   texts: {
+    '#pc-sample': '架空のデータです',
     '#case-open': '設定',
     '#case-title': '設定',
     '#case-figure': '図について',

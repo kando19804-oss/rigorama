@@ -9,7 +9,7 @@ import { CityNames } from '../src/renderer/src/city/names'
 import { SampleWalk } from '../src/renderer/src/city/sample'
 import { heatColor } from '../src/renderer/src/pc/heat'
 import { LaptopView } from '../src/renderer/src/pc/laptop'
-import { LivePc, powerText, readouts, SamplePc, SAMPLE_MODES } from '../src/renderer/src/pc/model'
+import { LivePc, powerText, readouts, SamplePc } from '../src/renderer/src/pc/model'
 import { TankNames } from '../src/renderer/src/tank/names'
 import { SampleProcesses } from '../src/renderer/src/tank/sample'
 import type { CityUpdate } from '../src/shared/city'
@@ -123,23 +123,17 @@ describe('ノート型の模型', () => {
   /** 窓の大きさと、左のメニューの幅、右の欄の幅。 */
   const SIZES = [[1280, 800, 208, 310], [1087, 768, 208, 310], [900, 700, 208, 310], [1920, 1080, 208, 310], [480, 560, 0, 0]] as const
 
-  it.each(SIZES)('揺れている間、模型がメニューと右の欄に重ならない(%s×%s)', (width, height, left, right) => {
+  it.each(SIZES)('揺れている間、模型がメニュー、右の欄、見出し、下の数字に重ならない(%s×%s)', (width, height, left, right) => {
     const pc = live({ cpuTemperature: 60 })
     for (let i = 0; i < 24; i++) {
       pc.clock += 1
-      const xs = draw(pc, { width, height, left, right }).body.map(([x]) => x)
+      const { body, points } = draw(pc, { width, height, left, right })
+      const xs = body.map(([x]) => x)
       expect(Math.min(...xs)).toBeGreaterThanOrEqual(left)
       expect(Math.max(...xs)).toBeLessThanOrEqual(width - right)
-    }
-  })
-
-  it('値がどうであっても、上のボタンと下の数字に重ならない', () => {
-    for (const mode of SAMPLE_MODES) {
-      const pc = new SamplePc()
-      pc.setMode(mode)
-      const ys = draw(pc).body.map(([, y]) => y)
-      expect(Math.min(...ys)).toBeGreaterThan(60)
-      expect(Math.max(...ys)).toBeLessThan(800 - 149)
+      expect(Math.min(...body.map(([, y]) => y))).toBeGreaterThanOrEqual(84)
+      expect(Math.max(...body.map(([, y]) => y))).toBeLessThanOrEqual(height - 149)
+      expect(Math.max(...points.map(([, y]) => y))).toBeLessThanOrEqual(height - 149 + 6) // 名札の線
     }
   })
 })

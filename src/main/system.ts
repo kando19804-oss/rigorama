@@ -32,6 +32,8 @@ export interface System {
   ready(openWindow: () => void): void
   /** 窓を出さずに、アイコンだけで始めるか。用意ができてから尋ねる。 */
   startsHidden(): boolean
+  /** 使っている部品のライセンスの、ファイルの名前。 */
+  readonly notices: string
   /** もう1つ開かれようとしたときに、今の窓を前に出すか。argsは、開かれようとしたほうの引数。 */
   wantsWindow(args: readonly string[]): boolean
   /** OSと一緒に始めるか。 */

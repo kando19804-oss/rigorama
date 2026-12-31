@@ -28,6 +28,7 @@ export const windows: System = {
   },
   ready() {},
   startsHidden: () => process.argv.includes(HIDDEN),
+  notices: 'third-party-notices.txt',
   wantsWindow: (args) => !args.includes(HIDDEN),
   isAutoStart: () => app.getLoginItemSettings(LOGIN_ITEM).executableWillLaunchAtLogin,
   setAutoStart: (on) => app.setLoginItemSettings({ openAtLogin: on, name: APP_ID, ...LOGIN_ITEM }),

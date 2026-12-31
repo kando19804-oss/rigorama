@@ -2,7 +2,7 @@
   "name": "rigorama",
   "version": "0.14.0",
   "private": true,
-  "description": "PCの中身と家のつながりを、光る立体図で見せるWindowsアプリ",
+  "description": "PCの中身と家のつながりを、光る立体図で見せるアプリ",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -12,7 +12,8 @@
     "test": "vitest run",
     "scan": "electron-vite build --logLevel error && node out/main/scan.js --out scan-results/latest.json",
     "build:helper": "dotnet build helper -c Release",
-    "dist": "npm run build:helper && node scripts/make-notices.mjs && electron-vite build && electron-builder --config electron-builder.config.mjs"
+    "dist": "npm run build:helper && node scripts/make-notices.mjs && electron-vite build && electron-builder --config electron-builder.config.mjs",
+    "dist:mac": "node scripts/make-notices-mac.mjs && electron-vite build && electron-builder --mac --config electron-builder.config.mjs"
   },
   "devDependencies": {
     "@fontsource/ibm-plex-sans-jp": "6.0.0",

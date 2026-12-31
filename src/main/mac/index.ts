@@ -80,6 +80,7 @@ export const mac: System = {
     app.on('activate', openWindow)
   },
   startsHidden: () => app.getLoginItemSettings().wasOpenedAtLogin,
+  notices: 'third-party-notices-mac.txt',
   wantsWindow: () => true,
   isAutoStart: () => app.getLoginItemSettings().openAtLogin,
   setAutoStart: (openAtLogin) => app.setLoginItemSettings({ openAtLogin }),
