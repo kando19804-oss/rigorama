@@ -15,7 +15,8 @@ export interface PcPose {
   /** 模型と、その周りの風などが収まる幅と高さ(拡大率1に対して)。 */
   width: number
   height: number
-  /** 空いている高さのうち、模型の原点を置く位置(0〜1)。 */
+  /** 上の幅と、空いている高さのうち、模型の原点を置く位置(0〜1)。 */
+  center: number
   middle: number
   /** 揺れの中心と、揺れを止めたときの、左右の向き。 */
   yaw: number
@@ -29,7 +30,7 @@ export interface PcPose {
 
 /** ケースに入ったPC。 */
 const CASE_POSE: PcPose = {
-  ...{ width: 5.5, height: 6.1, middle: 0.5 },
+  ...{ width: 5.5, height: 6.1, center: 0.5, middle: 0.5 },
   ...{ yaw: 0.5, stillYaw: 0.55, sway: 0.28 },
   ...{ pitch: 0.3, minPitch: 0.06, maxPitch: 1 }
 }
@@ -121,7 +122,8 @@ export class PcCamera {
     const end = width - right
     const { pose } = this
     this.baseScale = Math.min((end - left) / pose.width, available / pose.height)
-    this.centerX = Math.min((left + width) / 2, end - (this.baseScale * pose.width) / 2)
+    const room = this.baseScale * pose.width
+    this.centerX = Math.max(left + room * pose.center, Math.min((left + width) / 2, end - room * (1 - pose.center)))
     this.centerY = top + available * pose.middle
   }
 

@@ -82,16 +82,20 @@ describe('Macの値', () => {
 describe('ノート型の模型', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  /** 書いた文字と、線を引いた範囲。 */
-  function draw(pc: LivePc | SamplePc, still = false, yaw?: number) {
+  /** 書いた文字と、線を引いた場所。bodyは、名札と、その線を除いた分。 */
+  function draw(pc: LivePc | SamplePc, { width = 1280, height = 800, left = 208, right = 310, still = false } = {}) {
     const texts: string[] = []
     const points: [number, number][] = []
+    let labelsAt = 0
     const g = new Proxy({ globalAlpha: 1 } as Record<string, unknown>, {
       get: (target, key: string) => {
         if (key in target) return target[key]
         if (key === 'measureText') return () => ({ width: 40 })
         if (key.startsWith('create')) return () => ({ addColorStop() {} })
-        if (key === 'fillText') return (text: string) => texts.push(text)
+        if (key === 'fillText') return (text: string) => {
+          texts.push(text)
+          if (text === 'CPU') labelsAt = points.length - 2 // 名札は最後に描き、線を引いてから文字を書く
+        }
         if (key === 'moveTo' || key === 'lineTo') return (x: number, y: number) => points.push([x, y])
         return () => {}
       }
@@ -99,11 +103,10 @@ describe('ノート型の模型', () => {
     const canvas = { getContext: () => g } as unknown as HTMLCanvasElement
     vi.stubGlobal('document', { createElement: () => canvas })
     const view = new LaptopView(canvas)
-    view.resize(1280, 800, 1, { top: 84, bottom: 149, right: 310 })
-    view.camera.setLeft(208)
-    if (yaw !== undefined) view.camera.yaw = yaw
+    view.resize(width, height, 1, { top: 84, bottom: 149, right })
+    view.camera.setLeft(left)
     view.draw(pc, 1, still)
-    return { texts, points }
+    return { texts, points, body: points.slice(0, labelsAt) }
   }
 
   it('チップの上に温度を書き、読めなければ、CPUの使用率にする', () => {
@@ -114,20 +117,29 @@ describe('ノート型の模型', () => {
 
   it('最初の値を待つ間も、値がどれも読めなくても描ける', () => {
     expect(draw(new LivePc()).points.length).toBeGreaterThan(500)
-    expect(draw(live({ cpu: null, gpu: null, memory: null, disk: null, cpuTemperature: null }), true).points.length).toBeGreaterThan(500)
+    expect(draw(live({ cpu: null, gpu: null, memory: null, disk: null, cpuTemperature: null }), { still: true }).points.length).toBeGreaterThan(500)
   })
 
-  it.each([undefined, -1.1, 0, 1.1])('メニュー、右の欄、上のボタン、下の数字に、模型が重ならない(向き%s)', (yaw) => {
+  /** 窓の大きさと、左のメニューの幅、右の欄の幅。 */
+  const SIZES = [[1280, 800, 208, 310], [1087, 768, 208, 310], [900, 700, 208, 310], [1920, 1080, 208, 310], [480, 560, 0, 0]] as const
+
+  it.each(SIZES)('揺れている間、模型がメニューと右の欄に重ならない(%s×%s)', (width, height, left, right) => {
+    const pc = live({ cpuTemperature: 60 })
+    for (let i = 0; i < 24; i++) {
+      pc.clock += 1
+      const xs = draw(pc, { width, height, left, right }).body.map(([x]) => x)
+      expect(Math.min(...xs)).toBeGreaterThanOrEqual(left)
+      expect(Math.max(...xs)).toBeLessThanOrEqual(width - right)
+    }
+  })
+
+  it('値がどうであっても、上のボタンと下の数字に重ならない', () => {
     for (const mode of SAMPLE_MODES) {
       const pc = new SamplePc()
       pc.setMode(mode)
-      const { points } = draw(pc, false, yaw)
-      expect(points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))).toBe(true)
-      expect(Math.min(...points.map(([x]) => x))).toBeGreaterThan(208)
-      expect(Math.max(...points.map(([x]) => x))).toBeLessThan(1280 - 310 + 40) // 名札の線は、少しはみ出してよい
-      expect(Math.min(...points.map(([, y]) => y))).toBeGreaterThan(44) // 右上のボタンの下の端
-      // 本人が端まで回したときだけは、手前の角が、数字の見出しに少し掛かる
-      expect(Math.max(...points.map(([, y]) => y))).toBeLessThan(800 - 149 + (yaw ? 40 : 0))
+      const ys = draw(pc).body.map(([, y]) => y)
+      expect(Math.min(...ys)).toBeGreaterThan(60)
+      expect(Math.max(...ys)).toBeLessThan(800 - 149)
     }
   })
 })

@@ -6,7 +6,8 @@ import type { PcModel } from './model'
 
 /** 開いたノート型。上から見下ろし、少し右を向く。 */
 const POSE: PcPose = {
-  ...{ width: 5.6, height: 4.65, middle: 0.55 },
+  // 揺れの端では、ふたの左の角が、右の角より外に出る
+  ...{ width: 6.1, height: 4.65, center: 0.525, middle: 0.55 },
   ...{ yaw: -0.3, stillYaw: -0.3, sway: 0.24 },
   ...{ pitch: 0.66, minPitch: 0.3, maxPitch: 1.2 }
 }
