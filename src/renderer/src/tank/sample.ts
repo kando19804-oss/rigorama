@@ -117,6 +117,7 @@ export class SampleProcesses {
   private queue: { at: number; app: SampleApp; memory: number; eager: number }[] = []
   private time = 0
   private last = 0
+  private hasPlayed = false
   /** アプリのほかに、Windows本体などが使っているメモリ。 */
   private readonly rest: number
 
@@ -151,8 +152,14 @@ export class SampleProcesses {
   /** 1秒進めたときの値。 */
   next(): ProcessUpdate {
     const processes = this.step()
-    const gpu = this.scene === 'game' ? between(this.random, 78, 96) : between(this.random, 2, 9)
-    return { run: 0, cores: SAMPLE_CORES, memory: this.memory(), signedIn: SIGNED_IN + this.time, gpu, processes }
+    return { run: 0, cores: SAMPLE_CORES, memory: this.memory(), signedIn: SIGNED_IN + this.time, gpu: this.gpu(), processes }
+  }
+
+  /** 1分間の平均が上がるのを待たずに、オーロラを見られるように、ゲームを始めるまでは、読めないことにする。 */
+  private gpu(): number | null {
+    if (this.scene === 'game') this.hasPlayed = true
+    if (!this.hasPlayed) return null
+    return this.scene === 'game' ? between(this.random, 78, 96) : between(this.random, 2, 9)
   }
 
   private memory(): MemoryUse {

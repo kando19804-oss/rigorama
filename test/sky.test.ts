@@ -221,6 +221,22 @@ describe('オーロラ', () => {
     expect(feed(watch, 90, 10)).toBe(true)
   })
 
+  it('見本では、ゲームを始めると、10秒ほどで出る', () => {
+    const processes = new SampleProcesses(seeded(3))
+    const model = new SkyModel(spaceOf(), seeded(7))
+    const next = (quietly: boolean): void => {
+      const { processes: list, cores, signedIn, gpu } = processes.next()
+      model.receive(list!, quietly, quietly, { cores, signedIn, gpu })
+    }
+    next(true)
+    for (let i = 0; i < 60; i++) next(false)
+    processes.setScene('game')
+    for (let i = 0; i < 9; i++) next(false)
+    expect(model.aurora.isOut).toBe(false)
+    for (let i = 0; i < 2; i++) next(false)
+    expect(model.aurora.isOut).toBe(true)
+  })
+
   it('ゆっくり現れる。静かに受け取ったときは、すぐに今の姿にする', () => {
     const list = [process(1, 'a')]
     const model = openSky(list)

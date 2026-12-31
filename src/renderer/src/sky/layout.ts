@@ -19,8 +19,9 @@ export interface Taken extends Placing {
   y: number
 }
 
-/** 候補の数。 */
+/** 候補の数。1つだけの星は、等間隔に並びすぎないように、少なくする。 */
 const CHOICES = 150
+const LONE_CHOICES = 9
 /** これより離れていれば、どこでも同じ。 */
 const FAR = 120
 /** 動かない星の周りに空ける幅と、軌跡の線どうしの間。 */
@@ -46,7 +47,8 @@ export const ringOf = ({ x, y }: { x: number; y: number }, head: Placing['head']
  */
 export function spotFor(one: Placing, taken: readonly Taken[], space: SkySpace): { x: number; y: number } {
   const { scale, pole } = space
-  const area = one.reach <= LONE * scale && !one.heavy ? space.open : space.clear
+  const isLone = one.reach <= LONE * scale && !one.heavy
+  const area = isLone ? space.open : space.clear
   const { clear } = space
   const stage = {
     x: clear.left + (clear.right - clear.left) * STAGE[0],
@@ -72,7 +74,7 @@ export function spotFor(one: Placing, taken: readonly Taken[], space: SkySpace):
   }
   let best = stage
   let most = -Infinity
-  for (let i = 0; i < CHOICES; i++) {
+  for (let i = 0; i < (isLone ? LONE_CHOICES : CHOICES); i++) {
     const spot = { x: between(random, left, right), y: between(random, top, bottom) }
     const room = roomAt(spot.x, spot.y)
     if (room <= most) continue
