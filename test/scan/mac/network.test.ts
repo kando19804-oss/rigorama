@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseArpTable, parseRoute } from '../../../src/main/mac/network'
+import { parseArpTable, parsePortNames, parseRoute } from '../../../src/main/mac/network'
 import { isPingReply } from '../../../src/main/scan/windows'
 
 // アドレスはすべて架空。MACは文書用に予約された 00:00:5E:00:53:xx を使う。
@@ -40,6 +40,12 @@ describe('routeの出力', () => {
     expect(parseRoute('route: writing to routing socket: not in table')).toBeNull()
     expect(parseRoute('    gateway: link#14\n  interface: utun4\n')).toBeNull()
   })
+})
+
+it('つなぎ口の、人に分かる名前を読む', () => {
+  const output = '\nHardware Port: Wi-Fi\nDevice: en0\nEthernet Address: 00:00:5e:00:53:01\n\nHardware Port: USB 10/100/1000 LAN\nDevice: en7\nEthernet Address: N/A\n\nVLAN Configurations\n===\n'
+  expect([...parsePortNames(output)]).toEqual([['en0', 'Wi-Fi'], ['en7', 'USB 10/100/1000 LAN']])
+  expect(parsePortNames('').size).toBe(0)
 })
 
 it('pingは、返事のときだけ数える', () => {

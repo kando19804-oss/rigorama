@@ -39,7 +39,10 @@ export function openMacWalkIo(root: string): WalkIo {
   }
 }
 
-const DATA_ROLE = 'Data'
+/** macOSが使うボリュームの役割。Time Machineの保存先(Backup)などは、本人のものなので含めない。 */
+const SYSTEM_ROLES: ReadonlySet<unknown> = new Set([
+  ...['System', 'Preboot', 'Recovery', 'VM', 'Update', 'Installer', 'Hardware', 'xART', 'Baseband', 'Prelogin']
+])
 
 /** 同じ入れ物(APFSのコンテナ)の中の、ほかのボリューム。macOSが使うものは「macOS」としてまとめる。deviceは、調べているもの。 */
 export function otherVolumes(list: Plist | null, device: string): { name: string; size: number }[] {
@@ -51,8 +54,7 @@ export function otherVolumes(list: Plist | null, device: string): { name: string
     const size = Number(field(volume, 'CapacityInUse')) || 0
     const roles = listField(volume, 'Roles')
     if (textField(volume, 'DeviceIdentifier') === device) continue
-    // もう1つ入っているmacOSの、本人のデータは、本体とは分ける
-    if (roles.length && !roles.includes(DATA_ROLE)) system += size
+    if (roles.some((role) => SYSTEM_ROLES.has(role))) system += size
     else others.push({ name: cleanText(textField(volume, 'Name')) ?? '名前のないボリューム', size })
   }
   return [...(system ? [{ name: 'macOS', size: system }] : []), ...others].filter(({ size }) => size > 0)

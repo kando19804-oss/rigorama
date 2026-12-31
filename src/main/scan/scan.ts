@@ -3,7 +3,7 @@ import { hostname, networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { FoundBy, ScannedDevice, ScanResult } from '../../shared/scan-result'
 import type { ArpEntry } from './command'
-import { arpConfirmTime, ping, readArpTable, readDefaultRoutes } from './commands'
+import { arpConfirmTime, ping, readArpTable, readDefaultRoutes, readPortNames } from './commands'
 import { listTargets, type ScanTarget } from './interfaces'
 import { formatIpv4, formatRange, hostsIn, inRange, parseIpv4, type Ipv4Range } from './ipv4'
 import type { VendorLookup } from './mac'
@@ -22,10 +22,16 @@ const UPDATE_INTERVAL = 300
 const REPLY_WAIT = 1500
 
 export async function findTargets(): Promise<ScanTarget[]> {
-  const routes = await readDefaultRoutes()
-    .catch(readDefaultRoutes)
-    .catch(() => []) // 出口が分からなくても選べる
-  return listTargets(networkInterfaces(), routes)
+  const [routes, names] = await Promise.all([
+    readDefaultRoutes()
+      .catch(readDefaultRoutes)
+      .catch(() => []), // 出口が分からなくても選べる
+    readPortNames().catch(() => new Map<string, string>())
+  ])
+  return listTargets(networkInterfaces(), routes).map((target) => ({
+    ...target,
+    interfaceName: names.get(target.interfaceName) ?? target.interfaceName
+  }))
 }
 
 /**

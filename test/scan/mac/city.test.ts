@@ -99,6 +99,11 @@ describe('同じ入れ物の、ほかのボリューム', () => {
     ])
   })
 
+  it('Time Machineの保存先は、macOSに含めず、名前で出す', () => {
+    const box = { ContainerReference: 'disk7', Volumes: [volume('disk7s1', '写真', 40), volume('disk7s2', '控え', 1500, 'Backup')] }
+    expect(otherVolumes({ Containers: [box] }, 'disk7s1')).toEqual([{ name: '控え', size: 1500 }])
+  })
+
   it('外付けでは、調べるもののほかを出す', () => {
     expect(otherVolumes(list, 'disk5s1')).toEqual([{ name: '動画', size: 60 }])
   })

@@ -45,6 +45,7 @@ vi.mock('../../src/main/scan/commands', () => ({
     return Promise.resolve(fake.alive.includes(ip))
   },
   readDefaultRoutes: () => Promise.resolve([]),
+  readPortNames: () => Promise.resolve(new Map([['en0', 'Wi-Fi']])),
   // 用意した結果を順に返し、最後のものを繰り返す
   readArpTable: async () => (fake.arp.length > 1 ? fake.arp.shift()! : fake.arp[0]!)()
 }))

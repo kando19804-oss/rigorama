@@ -1,4 +1,4 @@
-import { basename } from 'node:path'
+import { posix } from 'node:path'
 import { cleanText } from '../scan/text'
 import { coreFoundation } from './core-foundation'
 import { readMounts, type Mount } from './mounts'
@@ -76,13 +76,22 @@ export function listDrives(mounts: readonly Mount[], media: readonly Media[]): D
     const place = kind === 'apfs' ? `disk${numberOf(device)}` : device
     if (taken.has(place)) continue
     taken.add(place)
-    const name = cleanText(isStartup ? startupName(device, media) : basename(folder)) ?? '名前のないディスク'
+    const name = cleanText(isStartup ? startupName(device, media) : folderName(folder)) ?? '名前のないディスク'
     drives.push({ name: unique(name, drives), path: isStartup ? DATA : folder, disk: found.disk, isStartup })
   }
   return drives
 }
 
-/** /Volumesのほかにつないだものは、同じ名前になることがある。 */
+/**
+ * 本人が付けた名前。/Volumesの中では、macOSが重ならないようにしている。ほかの所につないだものは、
+ * 同じ名前になりうるので、場所も添える。番号で分けると、片方を抜いたときに、番号がずれて取り違える。
+ */
+function folderName(folder: string): string {
+  const { dir, base } = posix.parse(folder)
+  return dir === '/Volumes' ? base : `${base} (${dir})`
+}
+
+/** 表示できない文字を除いたり、長い名前を切ったりして、同じになったときのため。 */
 function unique(name: string, taken: readonly Drive[]): string {
   const isFree = (candidate: string): boolean => taken.every((drive) => drive.name !== candidate)
   let candidate = name

@@ -15,6 +15,7 @@ export const arpConfirmTime = 0
 const PING = '/sbin/ping'
 const ARP = '/usr/sbin/arp'
 const ROUTE = '/sbin/route'
+const NETWORK_SETUP = '/usr/sbin/networksetup'
 const TIMEOUT = 5000
 
 /** 途中で接続が切れても、ほかのネットワークから送らないように、送り元のIPを決めておく。 */
@@ -68,3 +69,12 @@ export async function readDefaultRoutes(): Promise<DefaultRoute[]> {
   )
   return routes.flat().sort((a, b) => a.metric - b.metric)
 }
+
+/** 「en0」のような名前から、「Wi-Fi」のような名前を引く表。 */
+export function parsePortNames(output: string): Map<string, string> {
+  const ports = output.matchAll(/^Hardware Port: (.+)\nDevice: (\S+)$/gm)
+  return new Map([...ports].flatMap(([, port, device]) => (port && device ? [[device, port.trim()] as const] : [])))
+}
+
+export const readPortNames = async (): Promise<ReadonlyMap<string, string>> =>
+  parsePortNames(await execute(NETWORK_SETUP, ['-listallhardwareports'], TIMEOUT))

@@ -47,4 +47,6 @@ export interface Commands {
   ping(ip: string, source: string, signal?: AbortSignal): Promise<boolean>
   readArpTable(interfaceAddress: string): Promise<ArpEntry[]>
   readDefaultRoutes(): Promise<DefaultRoute[]>
+  /** つなぎ口の、人に分かる名前。Node.jsの返す名前が、そのまま分かるOSでは空。 */
+  readPortNames(): Promise<ReadonlyMap<string, string>>
 }

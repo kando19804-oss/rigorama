@@ -55,3 +55,6 @@ export async function readArpTable(interfaceAddress: string): Promise<ArpEntry[]
 export async function readDefaultRoutes(): Promise<DefaultRoute[]> {
   return parseDefaultRoutes(await run('route.exe', ['print', '-4', '0.0.0.0'], 5000))
 }
+
+/** Windowsでは、「Wi-Fi」や「イーサネット」のような名前が、初めから付いている。 */
+export const readPortNames = async (): Promise<ReadonlyMap<string, string>> => new Map()

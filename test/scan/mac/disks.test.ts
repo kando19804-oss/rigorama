@@ -76,12 +76,11 @@ describe('ドライブの一覧', () => {
     expect(drives.map((d) => [d.name, d.disk])).toEqual([['Sample HD', 0], ['BACKUP', 4], ['DATA', 4], ['写真', 4]])
   })
 
-  it('同じ名前になったら、番号を付けて分ける', () => {
-    const drives = listDrives(
-      [mount('disk4s1', '/Volumes/Backup', { kind: 'exfat' }), mount('disk4s2', '/Users/sample/mnt/Backup', { kind: 'hfs' })],
-      MEDIA
-    )
-    expect(drives.map((d) => [d.name, d.path])).toEqual([['Backup', '/Volumes/Backup'], ['Backup (2)', '/Users/sample/mnt/Backup']])
+  it('/Volumesの外につないだものは、場所を添えて分ける。片方を抜いても、名前は変わらない', () => {
+    const other = mount('disk4s2', '/Users/sample/mnt/Backup', { kind: 'hfs' })
+    const both = listDrives([mount('disk4s1', '/Volumes/Backup', { kind: 'exfat' }), other], MEDIA)
+    expect(both.map((d) => d.name)).toEqual(['Backup', 'Backup (/Users/sample/mnt)'])
+    expect(listDrives([other], MEDIA).map((d) => d.name)).toEqual(['Backup (/Users/sample/mnt)'])
   })
 
   it('ディスクイメージと共有フォルダーは出さない', () => {
