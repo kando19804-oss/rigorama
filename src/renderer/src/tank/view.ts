@@ -1,4 +1,5 @@
 import { clamp, rgba, type Rgb } from '../color'
+import { Crowd } from '../crowd'
 import { GlowSheet } from '../scene/glow'
 import { Album, type Sticker } from './album'
 import { Brush, fishSize, shrimpPlace } from './brush'
@@ -56,13 +57,17 @@ export class TankView implements HabitatView {
   private waterTurn = 0
   private readonly ray = sunRay()
   private readonly tags: Tags
+  private readonly crowd: Crowd<Shrimp>
   private placed: Placed[] = []
 
+  /** mostは、描くエビの数の上限。 */
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly space: TankSpace,
-    names: TankNames
+    names: TankNames,
+    most = Infinity
   ) {
+    this.crowd = new Crowd(most, (shrimp) => shrimp.goalLength)
     this.g = canvas.getContext('2d')!
     this.tags = new Tags(this.g, names)
     this.brush = new Brush(this.g, space, new GlowSheet())
@@ -98,7 +103,7 @@ export class TankView implements HabitatView {
     this.specks(model)
 
     const fish = [...model.fish.values(), ...model.leaving.filter((d) => d.type === 'fish')].map((f) => this.fishSticker(f))
-    const shrimps = [...model.shrimps.values(), ...model.leaving.filter((d) => d.type === 'shrimp')].map((s) =>
+    const shrimps = [...this.crowd.pick(model.shrimps), ...model.leaving.filter((d) => d.type === 'shrimp')].map((s) =>
       this.shrimpSticker(s)
     )
     this.fishAlbum.prepare(fish)

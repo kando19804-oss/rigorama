@@ -7,6 +7,7 @@ vi.hoisted(() => void Object.assign(globalThis, { rigorama: { platform: 'mac' } 
 import { formatBytes, formatStorage } from '../src/renderer/src/bytes'
 import { CityNames } from '../src/renderer/src/city/names'
 import { SampleWalk } from '../src/renderer/src/city/sample'
+import { backLimit, Crowd } from '../src/renderer/src/crowd'
 import { isAlone } from '../src/renderer/src/home-screen'
 import { heatColor } from '../src/renderer/src/pc/heat'
 import { LaptopView } from '../src/renderer/src/pc/laptop'
@@ -149,6 +150,28 @@ describe('ノート型の模型', () => {
       expect(Math.max(...body.map(([, y]) => y))).toBeLessThanOrEqual(height - 149)
       expect(Math.max(...points.map(([, y]) => y))).toBeLessThanOrEqual(height - 149 + 6) // 名札の線
     }
+  })
+})
+
+describe('裏方が多すぎるとき', () => {
+  const back = (key: string, size: number, alarm = 0) => [key, { key, size, alarm }] as const
+  const open = (most: number) => new Crowd<{ key: string; size: number; alarm: number }>(most, ({ size }) => size)
+  const keys = (list: { key: string }[]): string => list.map(({ key }) => key).join('')
+
+  it('減らすのは、Macの壁紙だけ', () => {
+    expect([backLimit(true), backLimit(false)]).toEqual([150, Infinity])
+  })
+
+  it('大きいものから上限まで選び、大きさが変わっても替えない。いなくなったら、その分だけ足す', () => {
+    const crowd = open(2)
+    expect(keys(crowd.pick(new Map([back('a', 1), back('b', 3), back('c', 2)])))).toBe('bc')
+    expect(keys(crowd.pick(new Map([back('a', 9), back('b', 3), back('c', 2)])))).toBe('bc')
+    expect(keys(crowd.pick(new Map([back('a', 9), back('c', 2), back('d', 1)])))).toBe('ac')
+  })
+
+  it('知らせることのあるものは、上限を超えても描く。上限より少なければ、すべて描く', () => {
+    expect(keys(open(1).pick(new Map([back('a', 1, 0.4), back('b', 3)])))).toBe('ab')
+    expect(keys(open(Infinity).pick(new Map([back('a', 1), back('b', 3)])))).toBe('ab')
   })
 })
 

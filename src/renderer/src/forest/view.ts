@@ -1,4 +1,5 @@
 import { clamp, mix, rgba, type Rgb } from '../color'
+import { backLimit, Crowd } from '../crowd'
 import { GlowSheet } from '../scene/glow'
 import { ALARM } from '../tank/brush'
 import type { App } from '../tank/creature'
@@ -72,6 +73,7 @@ export class ForestView implements HabitatView {
   private readonly tags: Tags
   private readonly scenery: Scenery
   private readonly deer = new DeerBrush()
+  private readonly crowd: Crowd<Mushroom>
   /** 奥の森、月、地面を重ねておく紙。 */
   private readonly sky = document.createElement('canvas').getContext('2d')!
   private skyTurn = 0
@@ -96,6 +98,7 @@ export class ForestView implements HabitatView {
     this.g = canvas.getContext('2d')!
     this.tags = new Tags(this.g, names)
     this.scenery = new Scenery(space, isWall)
+    this.crowd = new Crowd(backLimit(isWall), (mushroom) => mushroom.height)
   }
 
   resize(width: number, height: number, ratio: number): void {
@@ -129,7 +132,7 @@ export class ForestView implements HabitatView {
 
     // 動きを減らす設定では、次のコマまで間があるので、一度に描ききる
     this.paintUntil = still ? Infinity : performance.now() + PAINT_TIME
-    const plants = [...model.trees.values(), ...model.mushrooms.values()]
+    const plants = [...model.trees.values(), ...this.crowd.pick(model.mushrooms)]
     this.shelf.keep(new Set([...plants, ...model.leaving]))
     this.placed = plants.map((plant) => this.place(plant))
     // 多すぎて立てていないアプリに乗せたときは、ほかを薄くしない
