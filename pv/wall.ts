@@ -1,4 +1,4 @@
-/** 5本目のPV(今のPCを映す壁紙)の絵。写すのは架空のデータだけ。 */
+/** 5本目のPV(PCの状態を映す壁紙)の絵。写すのは架空のデータだけ。 */
 import { clamp, mix, rgba, type Rgb } from '../src/renderer/src/color'
 import { openForest } from '../src/renderer/src/forest/forest'
 import { ICE } from '../src/renderer/src/pc/heat'
@@ -92,8 +92,8 @@ const COUNTED = [
 /** 「こうすると」を先に出し、「こうなる」は、起きた瞬間に出す。 */
 const CAPTIONS: readonly Words[] = [
   {
-    ...{ from: -1, to: OPEN_AT - 0.3, lines: ['この壁紙、', '今のPCを映しています。'], mark: { text: '今のPC', color: () => YELLOW } },
-    ...{ y: 176, scale: 1.12, sub: '星座1つが、動いているアプリ1つです' }
+    ...{ from: -1, to: OPEN_AT - 0.3, lines: ['この壁紙、', 'PCの状態を映しています。'], mark: { text: 'PCの状態', color: () => YELLOW } },
+    ...{ y: 176, scale: 1.02, sub: '星座1つが、動いているアプリ1つです' }
   },
   { from: OPEN_AT, to: PLAY_AT - 0.3, lines: ['アプリを開くと、'], y: 170 },
   { from: STARS_AT, to: PLAY_AT - 0.3, lines: ['星が増える。'], mark: { text: '星', color: () => ICE }, y: 252, scale: 1.2 },

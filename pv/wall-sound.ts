@@ -1,4 +1,4 @@
-/** 5本目のPV(今のPCを映す壁紙)の音。node pv/wall-sound.ts 出力.wav */
+/** 5本目のPV(PCの状態を映す壁紙)の音。node pv/wall-sound.ts 出力.wav */
 import {
   ALL_AT,
   ASK_AT,
