@@ -176,6 +176,8 @@ export class ProcessMonitor {
   private tracker: ProcessTracker | null = null
   private timer: NodeJS.Timeout | null = null
   private run = 0
+  /** 最後に読んだ値。休んでいる間は、古くなるので持たない。 */
+  latest: ProcessUpdate | null = null
   /** 返事を待っている、バージョン情報の読み取り。同じファイルを重ねて尋ねない。 */
   private readonly reading = new Map<string, Promise<VersionInfo | null>>()
 
@@ -183,6 +185,18 @@ export class ProcessMonitor {
     private readonly onUpdate: (update: ProcessUpdate) => void,
     private readonly sources: ProcessSources
   ) {}
+
+  /** 読んでいる途中か。休んでいる間も含む。 */
+  get isOpen(): boolean {
+    return this.counters !== null
+  }
+
+  /** 窓と壁紙で、同じ読み取りを分け合う。読んでいなければ始め、いちばん新しい値を返す。 */
+  join(): ProcessUpdate {
+    if (!this.latest?.processes) return this.start()
+    this.resume()
+    return this.latest
+  }
 
   /** 前のものが残っていたら、止めてから始める。 */
   start(): ProcessUpdate {
@@ -211,7 +225,7 @@ export class ProcessMonitor {
   /** 窓が見えない間は、読むのを休む。 */
   pause(): void {
     if (this.timer) clearInterval(this.timer)
-    this.timer = null
+    this.timer = this.latest = null
   }
 
   /** 水槽を開いていなければ、何もしない。 */
@@ -269,11 +283,12 @@ export class ProcessMonitor {
   private read(): ProcessUpdate {
     try {
       const reading = this.counters?.read()
-      return this.update(reading && this.tracker ? this.tracker.update(reading, this.hung()) : null)
+      this.latest = this.update(reading && this.tracker ? this.tracker.update(reading, this.hung()) : null)
     } catch (error) {
       console.warn('プロセスを読めない:', error instanceof Error ? error.message : error)
-      return this.update(null)
+      this.latest = this.update(null)
     }
+    return this.latest
   }
 
   /** 調べられなくても、ほかの値は出す。 */

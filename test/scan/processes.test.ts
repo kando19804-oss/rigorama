@@ -256,6 +256,31 @@ describe('水槽を開いている間の読み取り', () => {
     expect(received.map((u) => u.run)).toEqual([2]) // 二重には動かない
   })
 
+  it('窓と壁紙で、同じ読み取りを分け合う', () => {
+    const { monitor, read } = setUp()
+    const first = monitor.join() // まだなら、始める
+    expect([first.run, monitor.isOpen]).toEqual([1, true])
+    vi.advanceTimersByTime(1000)
+    const reads = read.mock.calls.length
+    const shared = monitor.join()
+    expect([shared.run, shared.processes?.map((p) => p.id)]).toEqual([1, first.processes?.map((p) => p.id)])
+    expect(read).toHaveBeenCalledTimes(reads) // 新しくは読まない
+    vi.advanceTimersByTime(3000)
+    expect(read).toHaveBeenCalledTimes(reads + 3)
+  })
+
+  it('休んでいた間の古い値は、分け合わない', () => {
+    const { monitor } = setUp()
+    monitor.join()
+    monitor.pause()
+    expect(monitor.latest).toBeNull()
+    monitor.resume()
+    vi.advanceTimersByTime(1000)
+    expect(monitor.latest?.run).toBe(1)
+    monitor.stop()
+    expect([monitor.latest, monitor.isOpen]).toEqual([null, false])
+  })
+
   it('読めなければ、nullを知らせる', () => {
     const { monitor, read, received, sources } = setUp()
     monitor.start()

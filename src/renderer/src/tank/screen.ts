@@ -1,14 +1,16 @@
 import type { RigoramaApi } from '../../../shared/ipc'
 import { UNAVAILABLE } from '../../../shared/pc'
 import { NO_DETAIL, type Creature, type ProcessDetail, type ProcessStatus, type ProcessUpdate } from '../../../shared/processes'
+import type { WallSettings } from '../../../shared/wallpaper'
 import { formatBytes } from '../bytes'
 import { create, element, refresh, watchSize } from '../dom'
 import { WAITING } from '../pc/model'
 import type { Dweller } from './creature'
-import { AppList, cpuShare } from './list'
-import { TankModel } from './model'
+import { AppList, PANEL_ROOM } from './list'
+import { MISSED, TankModel } from './model'
 import { TankNames } from './names'
 import { QuietTimer } from './quiet'
+import { cpuShare } from './rows'
 import { SAMPLE_CORES, sampleDetail, SampleProcesses, TANK_SCENES } from './sample'
 import { TankSpace } from './space'
 import { TankView, type ClearRange } from './view'
@@ -18,13 +20,13 @@ export const TANK_TITLE = 'プロセスの水槽'
 
 /** PCの画面に重ねて出すのにかける時間(秒)。 */
 const COVER_TIME = 0.7
-/** 右の欄が水槽の横に並ぶ、窓の幅の下限と、その分の幅。style.cssと合わせる。 */
+/** 右の欄が水槽の横に並ぶ、窓の幅の下限。style.cssと合わせる。 */
 const NARROW = '(width < 900px)'
-const PANEL_ROOM = 318
 /** 見本の値を変える間隔(秒)。実際の読み取りと同じ。 */
 const SAMPLE_INTERVAL = 1
-/** これより長く描いていないか、値が届いていなければ、その間のことは見せずに追い付く(秒)。 */
-const MISSED = 4
+
+/** 名前を隠すかと、一覧の並べ方。壁紙と同じものを使い、次に始めたときも引き継ぐ。 */
+export type TankLook = Pick<WallSettings, 'masked' | 'order'>
 
 const smooth = (x: number): number => x * x * (3 - 2 * x)
 
@@ -79,14 +81,17 @@ export class TankScreen {
     /** 開いたか、閉じた。 */
     private readonly onToggle: () => void,
     /** 何も選んでいないときに、何もない所を押した。 */
-    onBlank: () => void
+    onBlank: () => void,
+    /** 名前を隠すか、並べ方を変えた。 */
+    onLook: (change: Partial<TankLook>) => void
   ) {
     this.view = new TankView(this.canvas, this.space, this.names)
     this.checkRatio = watchSize(this.canvas, (width, height, ratio) => this.view.resize(width, height, ratio))
     this.list = new AppList(this.narrow, this.names, {
       onHover: (key) => (this.view.hovered = (key && this.model?.apps.get(key)) || null),
       onPick: (key) => this.pick(key, null),
-      onCare: (key) => this.pick(key, this.model?.carriers.get(key) ?? null)
+      onCare: (key) => this.pick(key, this.model?.carriers.get(key) ?? null),
+      onOrder: (order) => onLook({ order })
     })
     api.onProcessUpdate((update) => {
       if (update.run === this.run) this.receive(update)
@@ -106,10 +111,8 @@ export class TankScreen {
       if (!key || !this.list.focusRow(key)) this.canvas.focus()
     })
     this.maskButton.addEventListener('click', () => {
-      this.names.masked = !this.names.masked
-      this.maskButton.setAttribute('aria-pressed', String(this.names.masked))
-      this.list.rename()
-      this.showDetail()
+      this.setMasked(!this.names.masked)
+      onLook({ masked: this.names.masked })
     })
     for (const scene of TANK_SCENES) {
       element(`tank-${scene}`).addEventListener('click', () => {
@@ -121,6 +124,19 @@ export class TankScreen {
     for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const) {
       addEventListener(type, () => this.wake(), { passive: true })
     }
+  }
+
+  /** 保存してあったものか、壁紙を選ぶときに変えたもの。 */
+  setLook({ masked, order }: TankLook): void {
+    if (masked !== this.names.masked) this.setMasked(masked)
+    this.list.setOrder(order)
+  }
+
+  private setMasked(masked: boolean): void {
+    this.names.masked = masked
+    this.maskButton.setAttribute('aria-pressed', String(masked))
+    this.list.rename()
+    this.showDetail()
   }
 
   /** 見本と実際のプロセスを切り替える。 */

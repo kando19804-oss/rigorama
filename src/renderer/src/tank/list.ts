@@ -1,26 +1,15 @@
-import type { Creature } from '../../../shared/processes'
-import { formatBytes } from '../bytes'
-import { rgba, type Rgb } from '../color'
-import { create, element } from '../dom'
+import { ORDERS, type Order } from '../../../shared/wallpaper'
+import { element } from '../dom'
 import type { App } from './creature'
 import type { TankNames } from './names'
+import { appRow, careRow, put, writeRow, type AppRow, type CareRow } from './rows'
 import { MAX_WORRIES, type Worry } from './worry'
 
-const ORDERS = ['name', 'cpu', 'memory'] as const
-export type Order = (typeof ORDERS)[number]
+/** 一覧と、選んだ魚の欄の分として、水槽の右に空ける幅。style.cssと合わせる。 */
+export const PANEL_ROOM = 318
 
 /** 大文字と小文字は分けず、数字は大きさで比べる。 */
 const NAME_ORDER = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' })
-
-/** 働いていないエビの、殻の色。 */
-const SHELL: Rgb = [130, 180, 188]
-/** 行の頭に付ける、生き物の形。 */
-const SHAPES: Record<Creature, string> = {
-  small: 'M2 10q6-3 12 0q-6 3-12 0zM14 10l4-2.6v5.2z',
-  fish: 'M2 10q5-6.5 11 0q-6 6.5-11 0zM13 10l5-4v8z',
-  big: 'M1 10q6-8.5 13 0q-7 8.5-13 0zM14 10l5-6.5q-1.8 6.5 0 13z',
-  shrimp: 'M3 8q7-6 12 1q2 4-1 7M3 8q3 4 9 3M3 8L1 3M6 11v4M9 11.4v4'
-}
 
 const byKey = (a: App, b: App): number => (a.key < b.key ? -1 : 1)
 
@@ -37,12 +26,6 @@ export function sortApps(apps: readonly App[], order: Order, nameOf: (app: App) 
   )
 }
 
-/** PC全体に対する割合。 */
-export function cpuShare(cpu: number, cores: number): string {
-  const share = cpu / cores
-  return share <= 0 ? '0%' : share < 0.1 ? '0.1%未満' : `${share.toFixed(1)}%`
-}
-
 interface Part {
   rows: HTMLElement
   count: HTMLElement
@@ -52,34 +35,8 @@ interface Part {
   keys: string[]
 }
 
-/** 要注意のものの行。 */
-interface Care {
+interface Care extends CareRow {
   app: App
-  button: HTMLButtonElement
-  name: HTMLElement
-  reason: HTMLElement
-}
-
-interface Row {
-  button: HTMLButtonElement
-  name: HTMLElement
-  count: HTMLElement
-  cpu: HTMLElement
-  memory: HTMLElement
-}
-
-const put = (node: HTMLElement, text: string): void => {
-  if (node.textContent !== text) node.textContent = text
-}
-
-function shapeIcon(kind: Creature): SVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 20 20')
-  svg.setAttribute('aria-hidden', 'true')
-  const path = document.createElementNS(svg.namespaceURI!, 'path')
-  path.setAttribute('d', SHAPES[kind])
-  svg.append(path)
-  return svg as SVGElement
 }
 
 interface Hooks {
@@ -88,6 +45,8 @@ interface Hooks {
   onPick(key: string): void
   /** 要注意の行を押した。 */
   onCare(key: string): void
+  /** 並べ方を選んだ。 */
+  onOrder(order: Order): void
 }
 
 /** 水槽の右の、アプリの一覧。 */
@@ -103,7 +62,7 @@ export class AppList {
     { rows: element('tank-apps'), count: element('tank-apps-count'), isBack: false, keys: [] },
     { rows: element('tank-back-apps'), count: element('tank-back-count'), isBack: true, keys: [] }
   ]
-  private readonly rows = new Map<string, Row>()
+  private readonly rows = new Map<string, AppRow>()
   private readonly care = element('tank-worry')
   private readonly careRows = element('tank-worry-rows')
   private readonly careCount = element('tank-worry-count')
@@ -138,11 +97,17 @@ export class AppList {
     for (const details of [this.panel, this.back]) details.addEventListener('toggle', () => this.render())
     for (const order of ORDERS) {
       this.orderButtons[order].addEventListener('click', () => {
-        this.order = order
-        this.render()
+        this.setOrder(order)
+        this.hooks.onOrder(order)
       })
     }
     this.showOrder()
+  }
+
+  setOrder(order: Order): void {
+    if (order === this.order) return
+    this.order = order
+    this.render()
   }
 
   /** 選んだ魚の欄を出している間は、一覧を隠す。 */
@@ -205,7 +170,7 @@ export class AppList {
       if (!this.pressed || !part.keys.length) {
         this.arrange(part, sortApps(own, this.order, (app) => this.names.app(app)))
       }
-      for (const app of own) this.write(app)
+      for (const app of own) writeRow(this.rowOf(app), app, this.names.app(app), this.cores)
     }
     // 押している間は、終わったアプリの行もまだ画面に残っている
     if (!this.pressed) for (const key of this.rows.keys()) if (!this.apps.has(key)) this.rows.delete(key)
@@ -250,17 +215,14 @@ export class AppList {
   }
 
   private careOf(app: App): Care {
-    const { key, kind, look } = app
+    const { key } = app
     const found = this.cares.get(key)
     if (found) return found
-    const icon = shapeIcon(kind)
-    icon.style.color = rgba(kind === 'shrimp' ? SHELL : look.color, 1)
-    const care = { name: create('b', ''), reason: create('i', '') }
-    const button = create('button', '', icon, care.name, care.reason)
-    button.addEventListener('click', () => this.hooks.onCare(key))
-    this.watch(button, key)
-    this.cares.set(key, { app, button, ...care })
-    return { app, button, ...care }
+    const care = { app, ...careRow(app) }
+    care.button.addEventListener('click', () => this.hooks.onCare(key))
+    this.watch(care.button, key)
+    this.cares.set(key, care)
+    return care
   }
 
   private watch(button: HTMLButtonElement, key: string): void {
@@ -279,31 +241,14 @@ export class AppList {
     }
   }
 
-  private write(app: App): void {
-    const row = this.rowOf(app)
-    put(row.name, this.names.app(app))
-    put(row.count, app.count > 1 ? `×${app.count}` : '')
-    put(row.cpu, app.cpu === null ? '―' : cpuShare(app.cpu, this.cores).replace('未満', ''))
-    put(row.memory, formatBytes(app.memory))
-    row.button.classList.toggle('working', (app.cpu ?? 0) > 0)
-  }
-
-  private rowOf(app: App): Row {
-    const found = this.rows.get(app.key)
-    if (found) return found
-    const icon = shapeIcon(app.kind)
-    icon.style.color = rgba(app.kind === 'shrimp' ? SHELL : app.look.color, 1)
-    const row = {
-      name: create('b', ''),
-      count: create('i', ''),
-      cpu: create('span', 'cpu'),
-      memory: create('span', '')
-    }
-    const button = create('button', '', icon, create('span', 'who', row.name, row.count), row.cpu, row.memory)
+  private rowOf(app: App): AppRow {
     const { key } = app
-    button.addEventListener('click', () => this.hooks.onPick(key))
-    this.watch(button, key)
-    this.rows.set(key, { button, ...row })
-    return { button, ...row }
+    const found = this.rows.get(key)
+    if (found) return found
+    const row = appRow(app)
+    row.button.addEventListener('click', () => this.hooks.onPick(key))
+    this.watch(row.button, key)
+    this.rows.set(key, row)
+    return row
   }
 }

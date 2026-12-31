@@ -6,6 +6,7 @@ import type { ProcessDetail, ProcessUpdate } from './processes'
 import type { SavedNetwork } from './saved'
 import type { ScannedDevice, ScanResult } from './scan-result'
 import type { ViewSettings } from './view'
+import type { WallScene, WallSettings, WallState } from './wallpaper'
 
 export const CHANNELS = {
   loadSample: 'sample:load',
@@ -35,11 +36,18 @@ export const CHANNELS = {
   startSensors: 'sensors:start',
   stopSensors: 'sensors:stop',
   sensorsLost: 'sensors:lost',
+  isMeasuring: 'sensors:running',
   openDriverSite: 'sensors:open-driver-site',
   openProjectSite: 'app:open-project-site',
   getAutoStart: 'app:get-auto-start',
   setAutoStart: 'app:set-auto-start',
-  loadNotices: 'app:notices'
+  loadNotices: 'app:notices',
+  loadWall: 'wall:load',
+  changeWall: 'wall:change',
+  seeWallFailure: 'wall:seen',
+  wallState: 'wall:state',
+  wallReady: 'wall:ready',
+  wallScene: 'wall:scene'
 } as const
 
 /** 温度の読み取りを始めた結果。no-driver=PawnIOがない、denied=許可されなかった。 */
@@ -105,6 +113,8 @@ export interface RigoramaApi {
   /** 温度とファンの読み取りを始める。Windowsの許可画面が出る。 */
   startSensors(): Promise<SensorStatus>
   stopSensors(): Promise<void>
+  /** 今、読み取っているか。壁紙のために、窓を閉じても続けていることがある。 */
+  isMeasuring(): Promise<boolean>
   /** 読み取りが、止めていないのに終わったとき。 */
   onSensorsLost(listener: () => void): void
   /** PawnIOの公式サイトを、いつものブラウザーで開く。 */
@@ -117,4 +127,19 @@ export interface RigoramaApi {
   setAutoStart(on: boolean): Promise<boolean>
   /** 使っている部品のライセンス。 */
   loadNotices(): Promise<string>
+  /** 壁紙の設定と、今の様子。 */
+  loadWall(): Promise<WallState>
+  /** 変えるものだけを渡す。結果は、onWallで届く。 */
+  changeWall(change: Partial<WallSettings>): Promise<void>
+  onWall(listener: (state: WallState) => void): void
+  /** 壁紙を出せなかったことを、本人に伝えた。 */
+  seeWallFailure(): Promise<void>
+}
+
+/** 壁紙用の窓から使える機能のすべて。window.rigorama として公開する。受け取るだけで、本体には何も頼めない。 */
+export interface WallApi {
+  /** 映すものを受け取る。これを呼ぶと、値も届き始める。 */
+  onScene(listener: (scene: WallScene) => void): void
+  onPcMetrics(listener: (metrics: PcMetrics) => void): void
+  onProcessUpdate(listener: (update: ProcessUpdate) => void): void
 }

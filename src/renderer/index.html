@@ -60,6 +60,10 @@
         <section>
           <button id="sensors-open" hidden>温度を測る</button>
           <button id="case-open">自分のPCに合わせる</button>
+          <div class="wall">
+            <button class="wall-set" data-wall="pc">壁紙にする</button>
+            <p role="status" hidden></p>
+          </div>
           <button class="sound">音を鳴らす</button>
         </section>
         <section>
@@ -89,6 +93,10 @@
       <div class="at-tank">
         <section>
           <button id="tank-mask" aria-pressed="false">名前を隠す</button>
+          <div class="wall">
+            <button class="wall-set" data-wall="tank">壁紙にする</button>
+            <p role="status" hidden></p>
+          </div>
         </section>
         <section id="tank-scenes" hidden>
           <p>見本</p>
@@ -304,13 +312,39 @@
       <ul>
         <li>読み取りには、Windowsの管理者の許可と、PawnIOというドライバーが必要です。</li>
         <li>管理者の権限で動くのは、値を読むだけの小さなプログラムです。アプリ全体には与えません。</li>
-        <li>窓を閉じると、読み取りも終わります。次に使うときは、もう一度許可が必要です。</li>
+        <li>窓を閉じると、読み取りも終わります。PCの中身を壁紙にしている間は続け、壁紙をやめると終わります。次に使うときは、もう一度許可が必要です。</li>
       </ul>
       <div class="actions">
         <button id="sensors-start" class="primary">測る</button>
         <button id="sensors-site" hidden>PawnIOの公式サイトを開く</button>
         <button id="sensors-close">閉じる</button>
       </div>
+    </dialog>
+
+    <dialog id="wall-ask" aria-labelledby="wall-ask-title">
+      <h2 id="wall-ask-title">アプリの名前が、デスクトップに出ます</h2>
+      <p>右側の一覧に、使っているアプリの名前が並びます。</p>
+      <ul>
+        <li>画面を人に見せるときは、気をつけてください。</li>
+        <li>
+          名前を隠すと、一覧は出さず、魚だけにします。水槽の「名前を隠す」で、いつでも変えられます。
+        </li>
+      </ul>
+      <div class="actions">
+        <button id="wall-go" class="primary">壁紙にする</button>
+        <button id="wall-hide">名前を隠して壁紙にする</button>
+        <button id="wall-no">やめる</button>
+      </div>
+    </dialog>
+
+    <dialog id="wall-fail" aria-labelledby="wall-fail-title">
+      <h2 id="wall-fail-title">壁紙を出せませんでした</h2>
+      <p>このパソコンでは、デスクトップに映せませんでした。</p>
+      <ul>
+        <li>元の壁紙は、変わっていません。</li>
+        <li>ほかの機能は、そのまま使えます。</li>
+      </ul>
+      <div class="actions"><button id="wall-fail-close">閉じる</button></div>
     </dialog>
 
     <dialog id="export" aria-labelledby="export-title">

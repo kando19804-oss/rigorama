@@ -314,6 +314,12 @@ body:not(.in-tank) .at-tank,
   color: var(--dim);
 }
 
+/* 壁紙にしていることと、使えない理由。ボタンの説明なので、見出しより明るくする */
+#menu .wall p {
+  margin-bottom: 6px;
+  color: var(--ink);
+}
+
 #menu[inert] {
   color: var(--dim);
 }

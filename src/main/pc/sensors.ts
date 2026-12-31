@@ -62,6 +62,11 @@ export class SensorHelper {
     private readonly connectTimeout = CONNECT_TIMEOUT
   ) {}
 
+  /** 値が届いているか。 */
+  get running(): boolean {
+    return this.latest !== null
+  }
+
   async start(): Promise<SensorStatus> {
     if (this.server) return this.latest ? 'running' : 'failed'
     // 名前を毎回変えて、ほかのプログラムに先回りされないようにする

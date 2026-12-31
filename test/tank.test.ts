@@ -7,10 +7,11 @@ import {
   type Fish
 } from '../src/renderer/src/tank/creature'
 import { groupProcesses, MAX_FISH } from '../src/renderer/src/tank/groups'
-import { cpuShare, sortApps } from '../src/renderer/src/tank/list'
+import { sortApps } from '../src/renderer/src/tank/list'
 import { TankModel } from '../src/renderer/src/tank/model'
 import { TankNames } from '../src/renderer/src/tank/names'
 import { QuietTimer } from '../src/renderer/src/tank/quiet'
+import { cpuShare } from '../src/renderer/src/tank/rows'
 import { sampleDetail, SampleProcesses } from '../src/renderer/src/tank/sample'
 import { DEPTH, SURFACE, TankSpace } from '../src/renderer/src/tank/space'
 import { placeTag, type Box } from '../src/renderer/src/tank/tags'

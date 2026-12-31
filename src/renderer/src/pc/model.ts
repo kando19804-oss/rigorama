@@ -329,7 +329,8 @@ export interface Readout {
 
 export const WAITING = '読み取り中'
 
-export function readouts(pc: PcModel): Readout[] {
+/** measuredOnlyなら、測っていないCPUの温度のことは書かない。 */
+export function readouts(pc: PcModel, measuredOnly = false): Readout[] {
   const v = pc.values
   const usage = (label: string, value: number | null, level: number | null, note: string): Readout => ({
     label,
@@ -351,7 +352,8 @@ export function readouts(pc: PcModel): Readout[] {
     memory.unit = 'GB'
     memory.note = `${Math.round(v.memoryTotalGb)}GB中`
   }
-  const cpu = usage('CPU', v.cpu, pc.cpuLevel, temperature(v.cpuTemperature))
+  const isUnmeasured = measuredOnly && v.cpuTemperature === null
+  const cpu = usage('CPU', v.cpu, pc.cpuLevel, isUnmeasured ? '' : temperature(v.cpuTemperature))
   if (v.pump !== null) {
     // 止まるとCPUを冷やせなくなるので、目立たせる
     const alert = v.pump === 0

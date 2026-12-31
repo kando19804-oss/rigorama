@@ -15,6 +15,7 @@ import { PcScreen } from './pc/screen'
 import { Sonar } from './sonar'
 import { TANK_TITLE, TankScreen } from './tank/screen'
 import { Transition } from './transition'
+import { WallSwitch } from './wall-switch'
 
 declare global {
   interface Window {
@@ -36,10 +37,11 @@ const page = document.body.classList
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 async function start(): Promise<void> {
-  const [sample, config, savedView] = await Promise.all([
+  const [sample, config, savedView, wallState] = await Promise.all([
     api.loadSample(),
     api.loadCase(),
-    api.loadView()
+    api.loadView(),
+    api.loadWall()
   ])
   let view = savedView
   const keep = (change: Partial<ViewSettings>): void => {
@@ -78,8 +80,10 @@ async function start(): Promise<void> {
       page.toggle('in-tank', tank.isOpen)
       showPlace()
     },
-    closeMenu
+    closeMenu,
+    (look) => wall.change(look)
   )
+  const wall = new WallSwitch(api, wallState, (state) => tank.setLook(state))
   const pc = new PcScreen(api, config, (volume, asleep) => city.visit(volume, asleep), closeMenu)
   const home = new HomeScreen(api, sample, {
     onEnterPc: () => transition.go('pc'),
@@ -88,6 +92,7 @@ async function start(): Promise<void> {
       pc.setSample(isSample)
       city.setSample(isSample)
       tank.setSample(isSample)
+      wall.setSample(isSample)
     },
     onEditingChange: (editing) => menu.setEditing(editing),
     onBlank: closeMenu,

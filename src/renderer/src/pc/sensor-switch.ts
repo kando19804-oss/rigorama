@@ -25,6 +25,11 @@ export class SensorSwitch {
     this.startButton.addEventListener('click', () => void this.start())
     this.siteButton.addEventListener('click', () => void api.openDriverSite())
     element('sensors-close').addEventListener('click', () => this.dialog.close())
+    // 壁紙のために、前の窓を閉じた後も続けていることがある
+    api.isMeasuring().then(
+      (running) => this.setRunning(running),
+      (error: unknown) => console.error(error)
+    )
     api.onSensorsLost(() => {
       this.setRunning(false)
       if (!document.querySelector('dialog[open]')) this.open('読み取りが途中で終わりました。')

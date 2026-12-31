@@ -1,0 +1,41 @@
+/* 壁紙の画面。図と、数字か一覧と、作った人の表示だけを、タスクバーに隠れない所に出す。押せるものはない */
+body {
+  cursor: default;
+  pointer-events: none;
+  user-select: none;
+}
+
+body:not(.pc) :is(#pc-scene, #readouts),
+body:not(.tank) :is(#tank-scene, #tank-list) {
+  display: none;
+}
+
+#pc-scene,
+#tank-scene {
+  opacity: 1;
+}
+
+footer {
+  left: calc(var(--left, 0px) + 16px);
+  right: calc(var(--right, 0px) + 16px);
+  bottom: calc(var(--bottom, 0px) + 34px);
+}
+
+#mark {
+  right: calc(var(--right, 0px) + 20px);
+  bottom: calc(var(--bottom, 0px) + 10px);
+}
+
+/* 上の余白は、fit.tsと合わせる */
+#tank-list {
+  right: calc(var(--right, 0px) + 20px);
+  left: auto;
+  top: calc(var(--top, 0px) + 84px);
+  width: 290px;
+  max-height: none;
+  overflow: hidden;
+}
+
+#tank-list[open] > summary::after {
+  content: none;
+}

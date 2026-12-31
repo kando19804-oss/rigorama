@@ -40,6 +40,7 @@ const api: RigoramaApi = {
   saveView: (view) => ipcRenderer.invoke(CHANNELS.saveView, view),
   startSensors: () => ipcRenderer.invoke(CHANNELS.startSensors),
   stopSensors: () => ipcRenderer.invoke(CHANNELS.stopSensors),
+  isMeasuring: () => ipcRenderer.invoke(CHANNELS.isMeasuring),
   onSensorsLost: (listener) => {
     ipcRenderer.on(CHANNELS.sensorsLost, () => listener())
   },
@@ -47,7 +48,13 @@ const api: RigoramaApi = {
   openProjectSite: () => ipcRenderer.invoke(CHANNELS.openProjectSite),
   getAutoStart: () => ipcRenderer.invoke(CHANNELS.getAutoStart),
   setAutoStart: (on) => ipcRenderer.invoke(CHANNELS.setAutoStart, on),
-  loadNotices: () => ipcRenderer.invoke(CHANNELS.loadNotices)
+  loadNotices: () => ipcRenderer.invoke(CHANNELS.loadNotices),
+  loadWall: () => ipcRenderer.invoke(CHANNELS.loadWall),
+  changeWall: (change) => ipcRenderer.invoke(CHANNELS.changeWall, change),
+  onWall: (listener) => {
+    ipcRenderer.on(CHANNELS.wallState, (_event, state) => listener(state))
+  },
+  seeWallFailure: () => ipcRenderer.invoke(CHANNELS.seeWallFailure)
 }
 
 contextBridge.exposeInMainWorld('rigorama', api)

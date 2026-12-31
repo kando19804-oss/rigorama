@@ -2,22 +2,15 @@ import type { MarkedVolume } from '../../../shared/disk'
 import type { RigoramaApi } from '../../../shared/ipc'
 import type { CaseConfig } from '../../../shared/pc'
 import { CaseDialog } from '../case-dialog'
-import { rgba, type Rgb } from '../color'
-import { create, element, watchSize } from '../dom'
+import type { Rgb } from '../color'
+import { element, watchSize } from '../dom'
 import type { ExportScene } from '../export'
 import { PointerControl } from '../pointer'
 import { DiskPanel } from './disk-panel'
 import type { PcMargins } from './camera'
 import { PcExport } from './export'
-import {
-  LivePc,
-  powerText,
-  readouts,
-  SAMPLE_MODES,
-  SamplePc,
-  type PcModel,
-  type Readout
-} from './model'
+import { LivePc, powerText, SAMPLE_MODES, SamplePc, type PcModel } from './model'
+import { readoutNodes } from './readout'
 import { SensorSwitch } from './sensor-switch'
 import { PcView } from './view'
 
@@ -144,27 +137,9 @@ export class PcScreen {
 
   private showText(): void {
     element('pc-power').textContent = powerText(this.pc)
-    element('readouts').replaceChildren(
-      ...readouts(this.pc).map((r) => {
-        const bar = create('b', '')
-        bar.style.width = `${r.ratio}%`
-        bar.style.background = rgba(r.color, 1)
-        return create(
-          'div',
-          '',
-          create('dt', '', r.label),
-          create('dd', '', r.value, create('small', '', r.unit)),
-          create('i', '', bar),
-          create('p', '', r.note, ...extraNote(r))
-        )
-      })
-    )
+    element('readouts').replaceChildren(...readoutNodes(this.pc))
     for (const mode of SAMPLE_MODES) {
       element(`mode-${mode}`).setAttribute('aria-pressed', String(this.samplePc.mode === mode))
     }
   }
-}
-
-function extraNote({ extra }: Readout): (string | Node)[] {
-  return extra ? ['　', create('span', extra.alert ? 'alert' : '', extra.text)] : []
 }

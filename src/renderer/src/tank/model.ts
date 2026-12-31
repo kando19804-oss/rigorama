@@ -22,6 +22,8 @@ const SEEN_ENOUGH = 2
 /** 一度に多く始まったときに、飛び込みをずらす間隔(秒)。 */
 const DIVE_GAP = 0.13
 const FADE_TIME = 0.9
+/** これより長く描いていないか、値が届いていなければ、その間のことは見せずに追い付く(秒)。receiveを呼ぶ側が使う。 */
+export const MISSED = 4
 
 interface Seen {
   times: number

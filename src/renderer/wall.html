@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>%APP_NAME% 壁紙</title>
+    <script type="module" src="./src/wall/main.ts"></script>
+  </head>
+  <body>
+    <canvas id="pc-scene"></canvas>
+    <canvas id="tank-scene"></canvas>
+    <details id="tank-list" open hidden>
+      <summary>アプリ<span id="tank-apps-count"></span></summary>
+      <div id="tank-worry" hidden>
+        <p>気になるもの</p>
+        <div id="tank-worry-rows"></div>
+      </div>
+      <div id="tank-apps" class="tank-rows"></div>
+    </details>
+    <footer>
+      <dl id="readouts"></dl>
+    </footer>
+    <p id="mark"><b>%APP_NAME%</b>%COPYRIGHT%</p>
+  </body>
+</html>

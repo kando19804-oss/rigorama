@@ -49,10 +49,20 @@ export default defineConfig({
       }
     }
   },
-  preload: {},
+  preload: {
+    build: {
+      // 画面の守り(sandbox)の中では、分かれたファイルを読み込めないので、それぞれ1つにまとめる
+      isolatedEntries: true,
+      externalizeDeps: false,
+      rolldownOptions: { input: { index: 'src/preload/index.ts', wall: 'src/preload/wall.ts' } }
+    }
+  },
   renderer: {
     plugins: [appInfo, contentSecurityPolicy],
     // 小さいフォントがdata:URLに変換されると、上のCSPで止まってしまう
-    build: { assetsInlineLimit: 0 }
+    build: {
+      assetsInlineLimit: 0,
+      rolldownOptions: { input: { index: 'src/renderer/index.html', wall: 'src/renderer/wall.html' } }
+    }
   }
 })
