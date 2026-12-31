@@ -128,6 +128,20 @@ export class ProcessCounters {
   }
 }
 
+/**
+ * プロセスごとの、動いている長さ(秒)。読めなければnull。
+ * 1回にかかるCPUの時間が、上の値の何倍もあるので、毎秒は呼ばない。
+ */
+export function readProcessAges(): CounterItem[] | null {
+  const query = new CounterQuery()
+  try {
+    const age = query.add('\\Process V2(*)\\Elapsed Time')
+    return query.collect() ? query.array(age) : null
+  } finally {
+    query.close()
+  }
+}
+
 /** 名前は同じ領域の後ろに置かれ、先頭の表からアドレスで指されている。 */
 export function decodeItems(items: Buffer, address: bigint, count: number): CounterItem[] {
   const result: CounterItem[] = []

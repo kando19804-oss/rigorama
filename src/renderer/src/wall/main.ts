@@ -5,8 +5,8 @@ import '../style.css'
 import './wall.css'
 import type { WallApi } from '../../../shared/ipc'
 import type { WallScene } from '../../../shared/wallpaper'
+import { WallApps } from './apps'
 import { WallPc } from './pc'
-import { WallTank } from './tank'
 
 /**
  * 次のコマまで休む時間(ミリ秒)。休んだ後の、画面の書き換えに合わせて描く。
@@ -22,7 +22,7 @@ const api = (window as unknown as { rigorama: WallApi }).rigorama
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 let pc: WallPc | null = null
-let tank: WallTank | null = null
+let apps: WallApps | null = null
 let resting = false
 /** 次のコマを頼んであるか。 */
 let scheduled = false
@@ -37,11 +37,11 @@ function show(sent: WallScene): void {
   for (const side of ['top', 'right', 'bottom', 'left'] as const) {
     document.body.style.setProperty(`--${side}`, `${insets[side]}px`)
   }
-  if (!pc && !tank) {
+  if (!pc && !apps) {
     document.body.classList.add(scene.kind)
     if (scene.kind === 'pc') pc = new WallPc(scene)
-    else tank = new WallTank(scene)
-  } else (pc ?? tank)!.update(scene)
+    else apps = new WallApps(scene, scene.kind)
+  } else (pc ?? apps)!.update(scene)
   resting = scene.resting
   schedule(0) // 休む間も1度は描く。名前を隠したのに、前の絵に残っていると、見えたときに出てしまう
 }
@@ -57,10 +57,10 @@ function frame(now: number): void {
   const still = reducedMotion.matches
   const seconds = Math.min(MAX_STEP, (now - lastFrame) / 1000)
   lastFrame = now
-  ;(pc ?? tank)?.frame(seconds, still)
+  ;(pc ?? apps)?.frame(seconds, still)
   if (!resting) schedule(still ? STILL_REST : REST)
 }
 
 api.onPcMetrics((metrics) => pc?.receive(metrics))
-api.onProcessUpdate((update) => tank?.receive(update))
+api.onProcessUpdate((update) => apps?.receive(update))
 api.onScene(show)

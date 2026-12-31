@@ -18,10 +18,10 @@ import { APP_ID, APP_NAME, TOAST_ID } from '../shared/app'
 import { CHANNELS, type ExportFormat } from '../shared/ipc'
 import { parseNetwork } from '../shared/network'
 import { DEFAULT_CASE, parseCaseConfig, type CaseConfig } from '../shared/pc'
-import type { ProcessUpdate } from '../shared/processes'
-import { bool, record } from '../shared/validate'
+import { APP_PLACES, type ProcessUpdate } from '../shared/processes'
+import { bool, oneOf, record } from '../shared/validate'
 import { DEFAULT_VIEW, parseViewSettings } from '../shared/view'
-import { DEFAULT_WALL, parseWallSettings } from '../shared/wallpaper'
+import { DEFAULT_WALL, parseWallSettings, showsApps } from '../shared/wallpaper'
 import type { WalkReport } from './city/worker'
 import { CityService, type LaunchWalk } from './city-service'
 import { Consent } from './consent'
@@ -76,7 +76,7 @@ const helperPath = app.isPackaged
 /** 画面を操作する窓。壁紙用の窓は、含めない。 */
 let mainWindow: BrowserWindow | null = null
 /** 値を見ている相手。 */
-const viewers: Viewers = { window: 'closed', tank: false, wall: null }
+const viewers: Viewers = { window: 'closed', place: null, wall: null }
 
 /** 開いている窓に知らせる。値を読んでいる間に、閉じられていることもある。 */
 function notify(channel: string, ...args: unknown[]): void {
@@ -94,8 +94,8 @@ const monitor = new PcMonitor(
 const processes = new ProcessMonitor(sendProcesses, processSources(() => disks.localDrives()))
 
 function sendProcesses(update: ProcessUpdate): void {
-  if (viewers.window === 'shown' && viewers.tank) notify(CHANNELS.processUpdate, update)
-  if (viewers.wall === 'tank') wall?.send(CHANNELS.processUpdate, update)
+  if (viewers.window === 'shown' && viewers.place) notify(CHANNELS.processUpdate, update)
+  if (showsApps(viewers.wall)) wall?.send(CHANNELS.processUpdate, update)
 }
 
 /** 窓か壁紙が見ているものだけを読む。見る相手が変わるたびに呼ぶ。 */
@@ -104,6 +104,7 @@ function adjustReading(change: Partial<Viewers>): void {
   const reading = readingFor(viewers)
   if (reading.metrics) monitor.start()
   else monitor.stop()
+  processes.watchAges(reading.ages)
   if (reading.processes === 'off') processes.stop()
   else if (reading.processes === 'paused') processes.pause()
   else if (processes.isOpen) processes.resume()
@@ -198,7 +199,7 @@ async function startWall(wait: number): Promise<void> {
       return active && { kind: active, masked: settings.masked, order: settings.order, config: shownCase }
     },
     onReady: () => {
-      if (viewers.wall === 'tank' && processes.latest) wall?.send(CHANNELS.processUpdate, processes.latest)
+      if (showsApps(viewers.wall) && processes.latest) wall?.send(CHANNELS.processUpdate, processes.latest)
     },
     onLost: () => walls.lost()
   })
@@ -312,11 +313,12 @@ function registerHandlers(): void {
     })
   )
   handle(CHANNELS.stopCity, () => cities.stop())
-  handle(CHANNELS.startProcesses, () => {
-    viewers.tank = true
+  handle(CHANNELS.startProcesses, (_event, place: unknown) => {
+    viewers.place = oneOf(place, APP_PLACES, 'place')
+    processes.watchAges(readingFor(viewers).ages)
     return processes.join()
   })
-  handle(CHANNELS.stopProcesses, () => adjustReading({ tank: false }))
+  handle(CHANNELS.stopProcesses, () => adjustReading({ place: null }))
   handle(CHANNELS.describeProcesses, (_event, ids: unknown) => processes.describe(ids))
   handle(CHANNELS.startSensors, () => sensors.start())
   handle(CHANNELS.stopSensors, () => sensors.stop())
@@ -452,7 +454,7 @@ function createWindow(): void {
     disks.start('health')
   }
   win.webContents.on('did-finish-load', () => {
-    viewers.tank = false // 読み込み直すと、水槽は閉じている
+    viewers.place = null // 読み込み直すと、水槽も森も閉じている
     startReading()
   })
   win.on('minimize', () => stopReading('hidden'))
@@ -461,7 +463,7 @@ function createWindow(): void {
   win.on('session-end', () => app.quit())
   win.on('closed', () => {
     mainWindow = null
-    viewers.tank = false
+    viewers.place = null
     stopReading('closed')
     scans.cancel()
     cities.stop()

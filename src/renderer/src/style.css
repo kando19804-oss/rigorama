@@ -50,7 +50,7 @@ body {
   cursor: default;
 }
 
-/* PCの画面は家の図の上に、街と水槽の画面はPCの画面の上に重ねておき、中に入ったときだけ触れるようにする */
+/* PCの画面は家の図の上に、街と、水槽か森の画面はPCの画面の上に重ねておき、中に入ったときだけ触れるようにする */
 #pc-scene,
 #city-scene,
 #tank-scene {
@@ -64,7 +64,7 @@ body {
   pointer-events: auto;
 }
 
-/* 選んだビルや魚の欄を閉じたときに、焦点を戻すだけの場所 */
+/* 選んだビルや魚や木の欄を閉じたときに、焦点を戻すだけの場所 */
 #city-scene:focus,
 #tank-scene:focus {
   outline: none;
@@ -80,6 +80,8 @@ body:not(.in-pc) .at-pc,
 .in-tank .at-pc,
 body:not(.in-city) .at-city,
 body:not(.in-tank) .at-tank,
+.in-forest .tank-only,
+body:not(.in-forest) .forest-only,
 .in-pc .at-home,
 .in-pc #news,
 .in-pc #details {
@@ -458,7 +460,7 @@ footer {
 }
 
 /* 録画や写真で広まっても、何のアプリで、だれが作ったかが分かるように、どの画面にも出す。
-   水槽では、文字を消した後も残す。この分だけ、下の案内や数字を上げてある */
+   水槽と森では、文字を消した後も残す。この分だけ、下の案内や数字を上げてある */
 #mark {
   position: absolute;
   right: 20px;
@@ -642,7 +644,7 @@ footer {
   font-size: 14px;
 }
 
-/* 水槽の右の一覧。形は、PCの画面のディスクの欄とそろえる。幅は、tank/screen.tsと合わせる */
+/* 水槽と森の右の一覧。形は、PCの画面のディスクの欄とそろえる。幅は、tank/screen.tsと合わせる */
 #tank-list {
   position: absolute;
   right: 20px;
@@ -912,7 +914,7 @@ dd {
   overflow-wrap: anywhere;
 }
 
-/* 水槽への入口は、数字の並びの右に置く。模型の下に置くと、模型に重なる */
+/* 水槽と森への入口は、数字の並びの右に置く。模型の下に置くと、模型に重なる */
 #pc-footer {
   grid-template-columns: minmax(0, 760px) auto;
   gap: 14px 28px;
@@ -921,7 +923,12 @@ dd {
 }
 
 /* 画面を移るボタンなので、「ディスクの街を見る」と色をそろえる */
-#tank-open {
+#apps-open {
+  display: grid;
+  gap: 8px;
+}
+
+#apps-open button {
   border-color: var(--hot);
   color: var(--hot);
   pointer-events: auto;
@@ -1367,8 +1374,15 @@ legend {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  #tank-open {
+  #apps-open {
     order: -1;
+    grid-auto-flow: column;
+    justify-content: center;
+  }
+
+  #apps-open button {
+    padding: 0 10px;
+    font-size: 14px;
   }
 
   #tank-list {
@@ -1440,7 +1454,7 @@ legend {
   }
 }
 
-/* 水槽をしばらく触らなければ、文字と操作部を消して、魚だけを見せる */
+/* 水槽や森をしばらく触らなければ、文字と操作部を消して、絵だけを見せる */
 .in-tank header,
 .in-tank footer,
 .in-tank #menu,

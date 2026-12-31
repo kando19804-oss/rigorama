@@ -1,15 +1,19 @@
 import type { CaseConfig } from './pc'
+import { APP_PLACES, type AppPlace } from './processes'
 import { bool, oneOf, record } from './validate'
 
 /** 壁紙にできるもの。 */
-export const WALL_KINDS = ['pc', 'tank'] as const
+export const WALL_KINDS = ['pc', ...APP_PLACES] as const
 export type WallKind = (typeof WALL_KINDS)[number]
 
-/** 水槽の、アプリの一覧の並べ方。 */
+/** 動いているアプリを映すものか。アプリの名前が、デスクトップに出る。 */
+export const showsApps = (kind: WallKind | null): kind is AppPlace => kind !== null && kind !== 'pc'
+
+/** 水槽と森の、アプリの一覧の並べ方。 */
 export const ORDERS = ['name', 'cpu', 'memory'] as const
 export type Order = (typeof ORDERS)[number]
 
-/** 保存しておく設定。名前を隠すかと並べ方は、水槽の画面と壁紙で同じものを使う。 */
+/** 保存しておく設定。名前を隠すかと並べ方は、水槽と森の画面と壁紙で、同じものを使う。 */
 export interface WallSettings {
   /** 壁紙に選んだもの。選んでいなければnull。 */
   kind: WallKind | null

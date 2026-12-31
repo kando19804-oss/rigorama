@@ -1,5 +1,6 @@
 import type { Creature, ProcessStatus } from '../../../shared/processes'
 import { clamp, type Rgb } from '../color'
+import { hash } from './dice'
 import type { Worry } from './worry'
 
 /** 名前から決まる姿。起動し直しても変わらない。 */
@@ -129,13 +130,6 @@ export function lengthOf(kind: Creature, memory: number): number {
 /** 泳ぐ速さの元(0〜1)。PC全体に対する割合では決めない。1コアを使い切れば、はっきり速く見える。 */
 export const activityOf = (cpu: number | null): number =>
   cpu === null || cpu <= 0 ? 0 : 1 - Math.exp(-((cpu / 45) ** 0.7))
-
-function hash(text: string): number {
-  let h = 2166136261
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
-  h = Math.imul(h ^ (h >>> 13), 1540483477)
-  return (h ^ (h >>> 15)) >>> 0
-}
 
 function fromHsl(hue: number, saturation: number, lightness: number): Rgb {
   const channel = (n: number): number => {

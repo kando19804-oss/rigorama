@@ -5,7 +5,7 @@ import type { App } from '../tank/creature'
 import { MemoryGauge } from '../tank/gauge'
 import { sortApps } from '../tank/list'
 import type { TankNames } from '../tank/names'
-import { appRow, careRow, put, writeRow, type AppRow } from '../tank/rows'
+import { appRow, careRow, put, writeRow, type AppRow, type RowIcons } from '../tank/rows'
 import type { Worry } from '../tank/worry'
 
 /** 壁紙の右側の、アプリの一覧。見るだけで、押せない。 */
@@ -18,7 +18,10 @@ export class WallList {
   private readonly gauge = new MemoryGauge()
   private rows = new Map<string, AppRow>()
 
-  constructor(private readonly names: TankNames) {}
+  constructor(
+    private readonly names: TankNames,
+    private readonly icons: RowIcons
+  ) {}
 
   showMemory(memory: MemoryUse): void {
     this.panel.hidden = false
@@ -39,7 +42,7 @@ export class WallList {
     this.care.hidden = !worries.length
     this.carePlace.replaceChildren(
       ...worries.map(({ app, reason }) => {
-        const row = careRow(app)
+        const row = careRow(app, this.icons)
         put(row.name, this.names.app(app))
         put(row.reason, reason)
         return row.button
@@ -49,7 +52,7 @@ export class WallList {
     put(this.count, `${own.length}種類`)
     const shown = sortApps(own, order, (app) => this.names.app(app)).slice(0, most)
     const before = this.rows
-    this.rows = new Map(shown.map((app) => [app.key, before.get(app.key) ?? appRow(app)]))
+    this.rows = new Map(shown.map((app) => [app.key, before.get(app.key) ?? appRow(app, this.icons)]))
     shown.forEach((app, i) => {
       const row = this.rows.get(app.key)!
       writeRow(row, app, this.names.app(app), cores)

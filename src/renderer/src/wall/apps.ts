@@ -1,23 +1,24 @@
 import type { MemoryUse } from '../../../shared/pc'
-import type { ProcessUpdate } from '../../../shared/processes'
+import type { AppPlace, ProcessUpdate } from '../../../shared/processes'
 import type { WallScene } from '../../../shared/wallpaper'
 import { element, watchSize } from '../dom'
+import { openForest } from '../forest/forest'
+import { MISSED, type Census } from '../tank/census'
+import type { HabitatView } from '../tank/habitat'
 import { PANEL_ROOM } from '../tank/list'
-import { MISSED, TankModel } from '../tank/model'
 import { TankNames } from '../tank/names'
-import { TankSpace } from '../tank/space'
-import { TankView } from '../tank/view'
+import { openTank } from '../tank/tank'
 import { rowsFor } from './fit'
 import { WallList } from './list'
 
-/** 壁紙の、プロセスの水槽。 */
-export class WallTank {
+/** 壁紙の、プロセスの水槽か森。 */
+export class WallApps {
   private readonly names = new TankNames()
-  private readonly space = new TankSpace()
-  private readonly view: TankView
-  private readonly list = new WallList(this.names)
+  private readonly view: HabitatView
+  private readonly list: WallList
   private readonly checkRatio: () => void
-  private readonly model: TankModel
+  private readonly model: Census
+  private size: [width: number, height: number] = [1, 1]
   private cores = 1
   private memory: MemoryUse | null = null
   private run: number | null = null
@@ -25,11 +26,19 @@ export class WallTank {
   private drawnAt = -Infinity
   private receivedAt = -Infinity
 
-  constructor(private scene: WallScene) {
+  constructor(
+    private scene: WallScene,
+    place: AppPlace
+  ) {
     const canvas = element<HTMLCanvasElement>('tank-scene')
-    this.view = new TankView(canvas, this.space, this.names)
-    this.checkRatio = watchSize(canvas, (width, height, ratio) => this.view.resize(width, height, ratio))
-    this.model = new TankModel(this.space) // 魚は、水槽の広さが決まってから置く
+    const habitat = place === 'tank' ? openTank(canvas, this.names) : openForest(canvas, this.names, true)
+    this.view = habitat.view
+    this.list = new WallList(this.names, habitat.icons)
+    this.checkRatio = watchSize(canvas, (width, height, ratio) => {
+      this.size = [width, height]
+      this.view.resize(width, height, ratio)
+    })
+    this.model = habitat.newModel()
     this.names.masked = scene.masked
   }
 
@@ -39,16 +48,16 @@ export class WallTank {
     this.showList()
   }
 
-  receive({ run, cores, memory, processes }: ProcessUpdate): void {
+  receive({ run, cores, memory, signedIn, processes }: ProcessUpdate): void {
     this.memory = memory
-    if (!processes) return this.showList() // 次に読めるまで、前の値のまま泳がせる
+    if (!processes) return this.showList() // 次に読めるまで、前の値のまま見せる
     const now = performance.now()
     const isLong = (since: number): boolean => now - since > MISSED * 1000
     const missed = isLong(this.receivedAt) || run !== this.run // 読み取りが変わると、印も振り直される
     this.receivedAt = now
     this.run = run
     this.cores = cores
-    this.model.receive(processes, missed || isLong(this.drawnAt), missed)
+    this.model.receive(processes, missed || isLong(this.drawnAt), missed, { cores, signedIn })
     this.showList()
   }
 
@@ -57,7 +66,7 @@ export class WallTank {
     else this.model.step(seconds)
     this.checkRatio()
     const { insets } = this.scene
-    const right = this.space.width - insets.right - PANEL_ROOM
+    const right = this.size[0] - insets.right - PANEL_ROOM
     this.view.draw(this.model, still, [insets.left, right])
     this.drawnAt = performance.now()
   }
@@ -71,6 +80,6 @@ export class WallTank {
     this.list.showMemory(this.memory)
     if (bare) return
     const { apps, worries } = this.model
-    this.list.show(apps, worries, order, this.cores, rowsFor(this.space.height, insets, worries.length))
+    this.list.show(apps, worries, order, this.cores, rowsFor(this.size[1], insets, worries.length))
   }
 }

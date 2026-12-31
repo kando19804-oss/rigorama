@@ -1,6 +1,10 @@
-/** プロセスの水槽。動いているプロセスを、生き物として描くのに要る分だけにしたもの。 */
+/** プロセスの水槽と森。動いているプロセスを、生き物や木として描くのに要る分だけにしたもの。 */
 
 import type { MemoryUse } from './pc'
+
+/** 動いているアプリを見せる場所。 */
+export const APP_PLACES = ['tank', 'forest'] as const
+export type AppPlace = (typeof APP_PLACES)[number]
 
 /** 生き物の種類。small=ブラウザー、big=ゲーム、shrimp=Windowsの裏方や常駐するもの、fish=そのほか。 */
 export type Creature = 'small' | 'big' | 'fish' | 'shrimp'
@@ -17,20 +21,24 @@ export interface ProcessStatus {
   cpu: number | null
   /** 見えている窓を、Windowsが「応答なし」と見なしているか。 */
   hung: boolean
+  /** 動いている長さ(秒)。森を見ていないか、読めなければnull。 */
+  age: number | null
 }
 
 export interface ProcessUpdate {
-  /** 水槽を開くたびに変わる番号。 */
+  /** 読み始めるたびに変わる番号。 */
   run: number
   /** 論理コアの数。 */
   cores: number
   /** PC全体のメモリ。 */
   memory: MemoryUse
+  /** サインインしてからの長さ(秒)。森を見ていないか、読めなければnull。 */
+  signedIn: number | null
   /** 読めなければnull。 */
   processes: ProcessStatus[] | null
 }
 
-/** 魚を選んだときに、その分だけを調べたもの。本物かどうかは確かめていない。 */
+/** 魚や木を選んだときに、その分だけを調べたもの。本物かどうかは確かめていない。 */
 export interface ProcessDetail {
   /** 実行ファイルの説明文と会社名。読めないか、まとめた中で違っていればnull。 */
   description: string | null

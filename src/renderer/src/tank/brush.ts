@@ -31,9 +31,6 @@ const COARSE = 8
 const FLATNESS = 0.78
 const CIRCLE = Math.PI * 2
 
-/** 明るさを変えずに色を使い回せるように、にじむ光の色は粗くそろえる。アプリがどれだけ多くても、およそ1200色に収まる。 */
-const coarse = (color: Rgb): Rgb => color.map((v) => (Math.trunc(v) >> 4) << 4) as unknown as Rgb
-
 /** 重ねて塗った2色を、1回で塗れる色にする。amountは、手前の色の濃さ。 */
 function glaze(color: Rgb, amount: number, under: number): string {
   const alpha = 1 - (1 - under) * (1 - amount)
@@ -84,16 +81,8 @@ export class Brush {
     return this.screen.canvas.width / this.space.width
   }
 
-  /** 重ねるほど明るくなる、にじんだ光。今の濃さに掛け合わせる。 */
   shine(x: number, y: number, color: Rgb, radius: number, alpha: number): void {
-    if (alpha < 0.01 || radius < 0.5) return
-    const { g } = this
-    const before = g.globalAlpha
-    g.globalAlpha = before * Math.min(1, alpha)
-    g.globalCompositeOperation = 'lighter'
-    this.glows.stamp(g, coarse(color), x, y, radius)
-    g.globalCompositeOperation = 'source-over'
-    g.globalAlpha = before
+    this.glows.shine(this.g, color, x, y, radius, alpha)
   }
 
   /** 目立たせたいもの以外は、薄くする。 */

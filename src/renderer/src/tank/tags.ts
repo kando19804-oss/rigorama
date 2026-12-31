@@ -1,13 +1,12 @@
 import { mix, rgba, type Rgb } from '../color'
 import { ALARM } from './brush'
-import type { Dweller } from './creature'
-import type { Spot } from './album'
+import type { Resident } from './census'
 import type { TankNames } from './names'
 import type { Worry } from './worry'
 
 const FONT = '"IBM Plex Sans JP", system-ui, sans-serif'
 const WHITE: Rgb = [255, 255, 255]
-/** 名札と生き物の間と、名札どうしの間。 */
+/** 名札と、付ける相手の間と、名札どうしの間。 */
 const GAP = 16
 const APART = 8
 /** 左右の端から空ける幅。 */
@@ -30,7 +29,7 @@ export interface Room {
   bottom: number
 }
 
-/** 名札の場所。生き物の上か下に置き、ほかの名札と重なるなら、上下にずらす。belowなら、先に下を試す。 */
+/** 名札の場所。付ける相手の上か下に置き、ほかの名札と重なるなら、上下にずらす。belowなら、先に下を試す。 */
 export function placeTag(
   { x, y }: { x: number; y: number },
   reach: number,
@@ -70,42 +69,50 @@ interface Tag {
   color: Rgb
   bright: boolean
   worry: Worry | null
-  /** 生き物から引く線の、始まりと終わりの高さ。 */
-  spot: Spot
+  /** 付ける相手から引く線の、左右の位置と、始まりと終わりの高さ。 */
+  x: number
   from: number
   to: number
 }
 
-/** 生き物に付ける名札。1コマごとに、putで場所を決めてから、drawでまとめて描く。 */
+/** 生き物や木に付ける名札。1コマごとに、putで場所を決めてから、drawでまとめて描く。 */
 export class Tags {
   private tags: Tag[] = []
   /** 下に置いたもの。上と下を、行ったり来たりさせない。 */
-  private readonly below = new WeakSet<Dweller>()
+  private readonly below = new WeakSet<Resident>()
 
   constructor(
     private readonly g: CanvasRenderingContext2D,
     private readonly names: TankNames
   ) {}
 
-  /** brightなら、はっきり見せる。要注意のものは、理由も書いて、オレンジの枠を付ける。先に置いたものほど、場所を優先する。 */
-  put(dweller: Dweller, spot: Spot, bright: boolean, worry: Worry | null, room: Room): void {
+  /**
+   * sizeは、付ける相手の真ん中から、上や下の端までの長さ。brightなら、はっきり見せる。
+   * 要注意のものは、理由も書いて、オレンジの枠を付ける。先に置いたものほど、場所を優先する。
+   */
+  put(
+    dweller: Resident,
+    spot: { x: number; y: number },
+    size: number,
+    bright: boolean,
+    worry: Worry | null,
+    room: Room
+  ): void {
     const { app } = dweller
     const nameFont = font(bright || worry ? 15 : 14, 600)
     const name = this.cut(this.names.app(app), nameFont, Math.min(MAX_NAME, room.right - room.left - EDGE * 2 - 26))
     const width = worry
       ? Math.max(this.widthOf(name, nameFont), this.widthOf(worry.reason, REASON_FONT)) + 26
       : this.widthOf(name, nameFont) + 8
-    const plump = dweller.type === 'fish' ? dweller.puff * 0.4 : 0
-    const reach = spot.size * (dweller.type === 'shrimp' ? 0.5 : app.look.girth + plump) + (worry ? 6 : 0)
-    const size = { width, height: worry ? 50 : 22 }
+    const reach = size + (worry ? 6 : 0)
     const others = this.tags.map((tag) => tag.box)
-    const box = placeTag(spot, reach, size, room, others, this.below.has(dweller))
+    const box = placeTag(spot, reach, { width, height: worry ? 50 : 22 }, room, others, this.below.has(dweller))
     const isBelow = box.y > spot.y
     if (isBelow) this.below.add(dweller)
     else this.below.delete(dweller)
     const from = spot.y + (isBelow ? reach + 6 : -reach - 6)
     const to = isBelow ? box.y : box.y + box.height
-    this.tags.push({ box, name, nameFont, color: app.look.color, bright, worry, spot, from, to })
+    this.tags.push({ box, name, nameFont, color: app.look.color, bright, worry, x: spot.x, from, to })
   }
 
   /** 線がほかの名札の上を通らないように、線を先に引く。 */
@@ -114,11 +121,11 @@ export class Tags {
     this.tags = []
     g.textAlign = 'center'
     g.lineJoin = 'round'
-    for (const { box, color, worry, spot, from, to } of tags) {
+    for (const { box, color, worry, x, from, to } of tags) {
       g.strokeStyle = worry ? rgba(ALARM, 0.95) : rgba(color, 0.7)
       g.lineWidth = worry ? 1.5 : 1
       g.beginPath()
-      g.moveTo(spot.x, from)
+      g.moveTo(x, from)
       g.lineTo(box.x, to)
       g.stroke()
     }

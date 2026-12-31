@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readingFor } from '../../src/main/reading'
+import { readingFor, type Viewers } from '../../src/main/reading'
 import { Attempts } from '../../src/main/wall/attempts'
 import { checkPoints, isCovered, type Area } from '../../src/main/wall/cover'
 import { WallKeeper } from '../../src/main/wall/keeper'
@@ -65,19 +65,32 @@ describe('入れ直し', () => {
 
 describe('読むもの', () => {
   it('窓と壁紙のどちらかが見ているものだけを読む', () => {
-    const closed = { window: 'closed', tank: false } as const
-    expect(readingFor({ ...closed, wall: null })).toEqual({ metrics: false, processes: 'off', sensors: false })
-    expect(readingFor({ ...closed, wall: 'pc' })).toEqual({ metrics: true, processes: 'off', sensors: true })
-    expect(readingFor({ ...closed, wall: 'tank' })).toEqual({ metrics: false, processes: 'on', sensors: false })
-    expect(readingFor({ window: 'shown', tank: false, wall: 'pc' }).processes).toBe('off')
-    expect(readingFor({ window: 'shown', tank: true, wall: null })).toEqual({ metrics: true, processes: 'on', sensors: true })
+    const closed = { window: 'closed', place: null } as const
+    expect(readingFor({ ...closed, wall: null })).toEqual({ metrics: false, processes: 'off', ages: false, sensors: false })
+    expect(readingFor({ ...closed, wall: 'pc' })).toEqual({ metrics: true, processes: 'off', ages: false, sensors: true })
+    expect(readingFor({ ...closed, wall: 'tank' })).toEqual({ metrics: false, processes: 'on', ages: false, sensors: false })
+    expect(readingFor({ window: 'shown', place: null, wall: 'pc' }).processes).toBe('off')
+    expect(readingFor({ window: 'shown', place: 'tank', wall: null })).toEqual({ metrics: true, processes: 'on', ages: false, sensors: true })
   })
 
   it('最小化の間は、壁紙に映していない限り休む', () => {
-    const minimized = { window: 'hidden', tank: true } as const
-    expect(readingFor({ ...minimized, wall: null })).toEqual({ metrics: false, processes: 'paused', sensors: true })
+    const minimized = { window: 'hidden', place: 'tank' } as const
+    expect(readingFor({ ...minimized, wall: null })).toEqual({ metrics: false, processes: 'paused', ages: false, sensors: true })
     expect(readingFor({ ...minimized, wall: 'tank' }).processes).toBe('on')
-    expect(readingFor({ ...minimized, wall: 'pc' })).toEqual({ metrics: true, processes: 'paused', sensors: true })
+    expect(readingFor({ ...minimized, wall: 'pc' })).toEqual({ metrics: true, processes: 'paused', ages: false, sensors: true })
+  })
+
+  it('動いている長さは、窓か壁紙で森を見ている間だけ読む', () => {
+    const ages = (window: Viewers['window'], place: Viewers['place'], wall: Viewers['wall']) => {
+      const { processes, ages } = readingFor({ window, place, wall })
+      return [processes, ages]
+    }
+    expect(ages('shown', 'forest', null)).toEqual(['on', true])
+    expect(ages('shown', 'forest', 'tank')).toEqual(['on', true])
+    expect(ages('shown', 'tank', 'forest')).toEqual(['on', true])
+    expect(ages('closed', null, 'forest')).toEqual(['on', true])
+    expect(ages('hidden', 'forest', 'tank')).toEqual(['on', false])
+    expect(ages('hidden', 'forest', null)).toEqual(['paused', false])
   })
 })
 
@@ -85,6 +98,7 @@ describe('壁紙の設定', () => {
   it('決まった形だけを受け取る', () => {
     const saved: WallSettings = { kind: 'tank', masked: true, order: 'cpu', told: true }
     expect(parseWallSettings(saved)).toEqual(saved)
+    expect(parseWallSettings({ ...saved, kind: 'forest' }).kind).toBe('forest')
     expect(parseWallSettings({ ...saved, kind: null, extra: 1 })).toEqual({ ...saved, kind: null })
     for (const bad of [{ kind: 'city' }, { kind: undefined }, { masked: 1 }, { order: 'size' }, { told: null }]) {
       expect(() => parseWallSettings({ ...saved, ...bad })).toThrow('データが不正')

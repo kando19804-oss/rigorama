@@ -10,6 +10,11 @@ const SAMPLE_CORES = 20
 /** 見本のPCのメモリと、待機中に使っている割合。pc/model.tsの見本とそろえる。 */
 const SAMPLE_MEMORY = 64 * 1024 ** 3
 const IDLE_USE = 0.28
+/** 見本のPCに、サインインしてからの長さ(秒)と、そのとき始めたばかりのアプリ。森で、若い木になる。 */
+const SIGNED_IN = 4 * 3600
+const YOUNG: Readonly<Record<string, number>> = { clipstack: 180, notecard: 330 }
+/** 後から始めたものは、時間を早く進める。実際と同じだと、森で育ちきるまで10分かかる。 */
+const HURRY = 24
 
 interface SampleApp {
   name: string
@@ -95,12 +100,12 @@ interface Running {
   status: ProcessStatus
   /** たまに使うCPU。 */
   habit: number
-  /** 始まった時刻と、忙しくしている時間(秒)。 */
+  /** 始まった時刻と、忙しくしている時間(秒)。見本を開く前に始まったものは、時刻が負になる。 */
   startedAt: number
   eager: number
 }
 
-/** 見本の水槽。架空のプロセスの値を、実際と同じように1秒ごとに変える。 */
+/** 見本の水槽と森。架空のプロセスの値を、実際と同じように1秒ごとに変える。 */
 export class SampleProcesses {
   scene: TankScene = 'idle'
   private running: Running[] = []
@@ -114,7 +119,11 @@ export class SampleProcesses {
 
   constructor(private readonly random: Random = Math.random) {
     for (const a of APPS) {
-      for (let i = 0; i < a.count; i++) this.running.push(this.start(a, a.memory * between(random, 0.35, 1.65)))
+      for (let i = 0; i < a.count; i++) {
+        const p = this.start(a, a.memory * between(random, 0.35, 1.65))
+        p.startedAt = -(YOUNG[a.name] ?? SIGNED_IN)
+        this.running.push(p)
+      }
     }
     this.rest = SAMPLE_MEMORY * IDLE_USE - this.sum()
   }
@@ -139,7 +148,7 @@ export class SampleProcesses {
   /** 1秒進めたときの値。 */
   next(): ProcessUpdate {
     const processes = this.step()
-    return { run: 0, cores: SAMPLE_CORES, memory: this.memory(), processes }
+    return { run: 0, cores: SAMPLE_CORES, memory: this.memory(), signedIn: SIGNED_IN + this.time, processes }
   }
 
   private memory(): MemoryUse {
@@ -163,6 +172,7 @@ export class SampleProcesses {
     for (const p of this.running) {
       const { status } = p
       status.cpu = this.time === p.startedAt ? null : this.usage(p)
+      status.age = (this.time - p.startedAt) * (p.startedAt < 0 ? 1 : HURRY)
       if (status.name === GAME.name) status.memory = Math.min(9400, GAME.memory + (this.time - p.startedAt) * 820) * 2 ** 20
       if (this.scene === 'runaway' && p === runaway) status.cpu = between(this.random, 97, 103)
     }
@@ -182,7 +192,7 @@ export class SampleProcesses {
     const { random } = this
     const isOwn = name === 'Rigorama' && !this.running.some((p) => p.status.name === name)
     const habit = isOwn ? 24 : random() < 0.045 ? between(random, 1, 11) : 0
-    const status = { id: ++this.last, name, kind, memory: megabytes * 2 ** 20, cpu: null, hung: false }
+    const status = { id: ++this.last, name, kind, memory: megabytes * 2 ** 20, cpu: null, hung: false, age: 0 }
     return { status, habit, startedAt: this.time, eager: 0 }
   }
 }

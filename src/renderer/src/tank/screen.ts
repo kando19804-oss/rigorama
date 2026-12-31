@@ -1,33 +1,39 @@
 import type { RigoramaApi } from '../../../shared/ipc'
 import { UNAVAILABLE, type MemoryUse } from '../../../shared/pc'
-import { NO_DETAIL, type Creature, type ProcessDetail, type ProcessStatus, type ProcessUpdate } from '../../../shared/processes'
+import {
+  APP_PLACES,
+  NO_DETAIL,
+  type AppPlace,
+  type Creature,
+  type ProcessDetail,
+  type ProcessStatus,
+  type ProcessUpdate
+} from '../../../shared/processes'
 import type { WallSettings } from '../../../shared/wallpaper'
 import { formatBytes } from '../bytes'
 import { create, element, refresh, watchSize } from '../dom'
+import { openForest } from '../forest/forest'
 import { WAITING } from '../pc/model'
-import type { Dweller } from './creature'
+import { MISSED, UNKNOWN_PC, type Census, type PcContext, type Resident } from './census'
 import { MemoryGauge } from './gauge'
+import type { ClearRange, Habitat } from './habitat'
 import { AppList, PANEL_ROOM } from './list'
-import { MISSED, TankModel } from './model'
 import { TankNames } from './names'
 import { QuietTimer } from './quiet'
 import { cpuShare } from './rows'
 import { sampleDetail, SampleProcesses, TANK_SCENES } from './sample'
-import { TankSpace } from './space'
-import { TankView, type ClearRange } from './view'
+import { openTank } from './tank'
 import { adviceFor } from './worry'
-
-export const TANK_TITLE = 'プロセスの水槽'
 
 /** PCの画面に重ねて出すのにかける時間(秒)。 */
 const COVER_TIME = 0.7
-/** 右の欄が水槽の横に並ぶ、窓の幅の下限。style.cssと合わせる。 */
+/** 右の欄が絵の横に並ぶ、窓の幅の下限。style.cssと合わせる。 */
 const NARROW = '(width < 900px)'
 /** 見本の値を変える間隔(秒)。実際の読み取りと同じ。 */
 const SAMPLE_INTERVAL = 1
 
 /** 名前を隠すかと、一覧の並べ方。壁紙と同じものを使い、次に始めたときも引き継ぐ。 */
-export type TankLook = Pick<WallSettings, 'masked' | 'order'>
+export type AppsLook = Pick<WallSettings, 'masked' | 'order'>
 
 const smooth = (x: number): number => x * x * (3 - 2 * x)
 
@@ -39,19 +45,24 @@ const KIND_LABELS: Record<Creature, string> = {
 }
 const FAILED = 'プロセスを読めませんでした'
 
-/** 動いているプロセスを、水槽の生き物にして見せる画面。PCの画面に重ねて出し、開いている間だけ読む。 */
-export class TankScreen {
+/**
+ * 動いているプロセスを、水槽の生き物か、森の木にして見せる画面。PCの画面に重ねて出し、開いている間だけ読む。
+ * 水槽と森は、絵のほかは同じで、同時には開かない。
+ */
+export class AppsScreen {
   isOpen = false
   /** 画面の見え具合(0〜1)。1なら、PCの画面は完全に隠れている。 */
   cover = 0
   private readonly canvas = element<HTMLCanvasElement>('tank-scene')
-  private readonly opener = element<HTMLButtonElement>('tank-open')
   private readonly closer = element<HTMLButtonElement>('tank-close')
   private readonly maskButton = element<HTMLButtonElement>('tank-mask')
   private readonly panel = element('tank-detail')
   private readonly names = new TankNames()
-  private readonly space = new TankSpace()
-  private readonly view: TankView
+  private readonly habitats: Record<AppPlace, Habitat>
+  /** 今開いているか、最後に開いた場所。 */
+  place: AppPlace = 'tank'
+  /** 絵の大きさ。 */
+  private size: [width: number, height: number, ratio: number] = [1, 1, 1]
   private readonly list: AppList
   private readonly gauge = new MemoryGauge()
   private readonly narrow = matchMedia(NARROW)
@@ -59,9 +70,9 @@ export class TankScreen {
   private readonly timer = new QuietTimer()
 
   /** 壁紙と同じ設定。見本の間に変えた分は、入れない。 */
-  private look: TankLook = { masked: false, order: 'memory' }
-  private model: TankModel | null = null
-  private cores = 1
+  private look: AppsLook = { masked: false, order: 'memory' }
+  private model: Census | null = null
+  private pc: PcContext = UNKNOWN_PC
   private memory: MemoryUse | null = null
   private sample = false
   private sampleProcesses: SampleProcesses | null = null
@@ -70,7 +81,7 @@ export class TankScreen {
   private run: number | null = null
   /** 読み始める依頼の番号。返事を待つ間に閉じたことに気づくために使う。 */
   private request = 0
-  /** 選んだ魚の、説明文など。 */
+  /** 選んだものの、説明文など。 */
   private detail: ProcessDetail = NO_DETAIL
   private detailRequest = 0
   private failed = false
@@ -88,11 +99,14 @@ export class TankScreen {
     /** 何も選んでいないときに、何もない所を押した。 */
     onBlank: () => void,
     /** 名前を隠すか、並べ方を変えた。 */
-    onLook: (change: Partial<TankLook>) => void
+    onLook: (change: Partial<AppsLook>) => void
   ) {
-    this.view = new TankView(this.canvas, this.space, this.names)
-    this.checkRatio = watchSize(this.canvas, (width, height, ratio) => this.view.resize(width, height, ratio))
-    this.list = new AppList(this.narrow, this.names, {
+    this.habitats = { tank: openTank(this.canvas, this.names), forest: openForest(this.canvas, this.names) }
+    this.checkRatio = watchSize(this.canvas, (...size) => {
+      this.size = size
+      this.view.resize(...size)
+    })
+    this.list = new AppList(this.narrow, this.habitat.icons, this.names, {
       onHover: (key) => (this.view.hovered = (key && this.model?.apps.get(key)) || null),
       onPick: (key) => this.pick(key, null),
       onCare: (key) => this.pick(key, this.model?.carriers.get(key) ?? null),
@@ -101,7 +115,7 @@ export class TankScreen {
     api.onProcessUpdate((update) => {
       if (update.run === this.run) this.receive(update)
     })
-    this.opener.addEventListener('click', () => this.open())
+    for (const place of APP_PLACES) element(`${place}-open`).addEventListener('click', () => this.open(place))
     this.canvas.addEventListener('click', ({ clientX, clientY }) => {
       const dweller = this.view.dwellerAt(clientX, clientY)
       if (!dweller && !this.view.chosen) {
@@ -134,8 +148,20 @@ export class TankScreen {
     }
   }
 
+  get title(): string {
+    return this.habitat.title
+  }
+
+  private get habitat(): Habitat {
+    return this.habitats[this.place]
+  }
+
+  private get view(): Habitat['view'] {
+    return this.habitat.view
+  }
+
   /** 保存してあったものか、壁紙を選ぶときに変えたもの。 */
-  setLook({ masked, order }: TankLook): void {
+  setLook({ masked, order }: AppsLook): void {
     this.look = { masked, order }
     if (!this.sample && masked !== this.names.masked) this.setMasked(masked)
     this.list.setOrder(order)
@@ -170,7 +196,7 @@ export class TankScreen {
     this.isOpen = false
     this.wake()
     this.onToggle()
-    this.opener.focus()
+    element(`${this.place}-open`).focus()
   }
 
   /** leftは、メニューの分として左に重なる幅。 */
@@ -181,8 +207,7 @@ export class TankScreen {
     const { model } = this
     if (!model) return
     if (!this.cover && !this.isOpen) {
-      this.model = null // 閉じたら、値を捨てる
-      this.list.reset()
+      this.discard()
       return
     }
     this.menuRoom = left
@@ -195,11 +220,24 @@ export class TankScreen {
     if (this.isOpen) this.rest(seconds)
   }
 
-  private open(): void {
+  /** 閉じたら、値と、ためた絵を捨てる。 */
+  private discard(): void {
+    this.model = null
+    this.list.reset(this.habitat.icons)
+    this.view.release()
+  }
+
+  private open(place: AppPlace): void {
     if (this.isOpen) return
+    if (this.model) this.discard() // 閉じた絵が消えきる前に、もう片方を開いた
+    this.place = place
+    const { habitat } = this
+    this.view.resize(...this.size)
+    this.canvas.setAttribute('aria-label', habitat.label)
+    element('tank-info').textContent = habitat.guide
     this.names.forget()
-    this.list.reset()
-    this.model = new TankModel(this.space)
+    this.list.reset(habitat.icons)
+    this.model = habitat.newModel()
     this.failed = false
     this.gauge.show((this.memory = null)) // 前に開いたときの値を見せない
     this.receivedAt = this.drawnAt = -Infinity // 初めの1回は、必ず静かに置く
@@ -221,7 +259,7 @@ export class TankScreen {
   private async begin(): Promise<void> {
     const request = ++this.request
     try {
-      const first = await this.api.startProcesses()
+      const first = await this.api.startProcesses(this.place)
       if (request !== this.request) return
       this.run = first.run
       this.receive(first)
@@ -233,25 +271,25 @@ export class TankScreen {
     }
   }
 
-  private receive({ cores, memory, processes }: ProcessUpdate): void {
+  private receive({ cores, memory, signedIn, processes }: ProcessUpdate): void {
     const { model } = this
     if (!model) return
     this.failed = processes === null
-    this.cores = cores
+    this.pc = { cores, signedIn }
     this.memory = memory
     if (processes) this.update(model, processes)
     else if (!this.timer.quiet) this.gauge.show(memory)
     this.showText()
   }
 
-  private update(model: TankModel, processes: readonly ProcessStatus[]): void {
+  private update(model: Census, processes: readonly ProcessStatus[]): void {
     const now = performance.now()
     const focused = document.activeElement
-    // 開いたとき、窓が隠れていた間、PCがスリープしていた間のことは、飛び込みも泡も見せない
+    // 開いたとき、窓が隠れていた間、PCがスリープしていた間のことは、出入りの様子を見せない
     const isLong = (since: number): boolean => now - since > MISSED * 1000
     const missed = isLong(this.receivedAt)
     this.receivedAt = now
-    model.receive(processes, missed || isLong(this.drawnAt), missed)
+    model.receive(processes, missed || isLong(this.drawnAt), missed, this.pc)
     const { hovered, chosen } = this.view
     if (hovered) this.view.hovered = model.apps.get(hovered.key) ?? null
     if (chosen) {
@@ -265,10 +303,10 @@ export class TankScreen {
 
   private showList(): void {
     this.gauge.show(this.memory)
-    if (this.model) this.list.show(this.model.apps, this.cores, this.model.allWorries)
+    if (this.model) this.list.show(this.model.apps, this.pc.cores, this.model.allWorries)
   }
 
-  /** 選んでいた魚や一覧の行が消えたら、キーだけでも続けられるように、焦点を水槽に戻す。 */
+  /** 選んでいたものや一覧の行が消えたら、キーだけでも続けられるように、焦点を絵に戻す。 */
   private keepFocus(focused: Element | null): void {
     if (focused && (!focused.isConnected || focused.closest('[hidden]'))) this.canvas.focus()
   }
@@ -283,21 +321,22 @@ export class TankScreen {
 
   /** メニューと右の欄に隠れていない、左右の範囲。 */
   private clearRange(): ClearRange {
-    const { width } = this.space
+    const [width] = this.size
     if (this.timer.quiet) return [0, width]
     return [this.menuRoom, width - (this.narrow.matches ? 0 : PANEL_ROOM)]
   }
 
-  /** 一覧から選ぶ。whoがなければ、そのアプリの、いちばん働いている1匹にする。 */
-  private pick(key: string, who: Dweller | null): void {
+  /** 一覧から選ぶ。whoがなければ、そのアプリの、いちばん働いているものにする。 */
+  private pick(key: string, who: Resident | null): void {
     const dweller = who ?? (this.model && this.view.chiefOf(this.model, key, this.clearRange()))
     if (!dweller) return
     this.choose(dweller)
     this.closer.focus()
   }
 
-  private choose(dweller: Dweller | null): void {
+  private choose(dweller: Resident | null): void {
     this.view.chosen = dweller
+    if (this.model) this.model.pinned = dweller?.app.key ?? null
     this.panel.hidden = dweller === null
     this.list.setHidden(dweller !== null)
     element('tank-info').hidden = dweller !== null
@@ -309,7 +348,7 @@ export class TankScreen {
   }
 
   /** 説明文などは、選んだときにその分だけを調べる。届くまでは、名前と値だけを出しておく。 */
-  private async describe(dweller: Dweller): Promise<void> {
+  private async describe(dweller: Resident): Promise<void> {
     const request = ++this.detailRequest
     this.detail = NO_DETAIL
     if (this.sample) {
@@ -381,10 +420,10 @@ export class TankScreen {
         'dl',
         '',
         value('メモリ', formatBytes(memory)),
-        value('CPU', cpu === null ? UNAVAILABLE : cpuShare(cpu, this.cores))
+        value('CPU', cpu === null ? UNAVAILABLE : cpuShare(cpu, this.pc.cores))
       ),
       ...line(KIND_LABELS[app.kind]),
-      ...line(together ? `${members.length}個のプロセスを、1匹にまとめています` : null),
+      ...line(together ? this.habitat.bundleNote(members.length, app.kind) : null),
       ...line(others ? `同じアプリのプロセス ${app.count}個　合計 ${formatBytes(app.memory)}` : null),
       ...(detail.services.length ? [create('h3', '', 'サービス')] : []),
       ...detail.services.map((service) => create('p', '', service)),

@@ -10,6 +10,7 @@ import {
   type ProcessSources
 } from '../../src/main/pc/processes'
 import { decodeLanguages, decodeServices, programOf, type Programs } from '../../src/main/pc/programs'
+import { toTime } from '../../src/main/pc/sign-in'
 import type { ProcessUpdate } from '../../src/shared/processes'
 
 const WINDOWS = 'C:\\Windows'
@@ -101,8 +102,8 @@ describe('同じプロセスかどうか', () => {
     const { pathOf, tracker } = track()
     const [first] = tracker.update(reading(['editor:10', 100]))
     const [second] = tracker.update(reading(['editor:10', 200, 250]))
-    expect(first).toEqual({ id: 1, name: 'editor', kind: 'fish', memory: 100, cpu: null, hung: false })
-    expect(second).toEqual({ id: 1, name: 'editor', kind: 'fish', memory: 200, cpu: 250, hung: false })
+    expect(first).toEqual({ id: 1, name: 'editor', kind: 'fish', memory: 100, cpu: null, hung: false, age: null })
+    expect(second).toEqual({ id: 1, name: 'editor', kind: 'fish', memory: 200, cpu: 250, hung: false, age: null })
     expect(pathOf).toHaveBeenCalledTimes(1)
   })
 
@@ -160,6 +161,13 @@ describe('同じプロセスかどうか', () => {
   })
 })
 
+describe('サインインした時刻', () => {
+  it('Windowsの時刻を直す。0なら、分からない', () => {
+    expect(toTime(116_444_736_010_000_000n)).toBe(1000) // 1970年が始まって1秒
+    expect(toTime(0n)).toBeNull()
+  })
+})
+
 describe('プログラムの正体', () => {
   it('サービスを始める命令から、引数を捨てて場所だけを取り出す', () => {
     expect(programOf('"C:\\Program Files\\A b\\a.exe" -key secret')).toBe('C:\\Program Files\\A b\\a.exe')
@@ -210,15 +218,19 @@ describe('水槽を開いている間の読み取り', () => {
   const setUp = (own: Partial<Programs> = {}, rows = reading(['app1:1', 5, 300], ['app60:60', 5])) => {
     const read = vi.fn((): ProcessReading | null => rows)
     const close = vi.fn()
+    const ages = vi.fn((): { name: string; value: number }[] | null => [{ name: 'app1:1', value: 100 }])
+    const signIn = vi.fn((): number | null => Date.now() - 3600_000)
     const sources: ProcessSources = {
       counters: () => ({ read, close }),
       programs: () => programs(own),
       hung: () => () => new Set(),
       memory: () => MEMORY,
+      ages,
+      signIn,
       localDrives: () => ['C:']
     }
     const received: ProcessUpdate[] = []
-    return { read, close, received, sources, monitor: new ProcessMonitor((u) => received.push(u), sources) }
+    return { read, close, ages, signIn, received, sources, monitor: new ProcessMonitor((u) => received.push(u), sources) }
   }
 
   it('開くとすぐに1回目を返し、その後は1秒ごとに知らせる', () => {
@@ -281,6 +293,52 @@ describe('水槽を開いている間の読み取り', () => {
     expect(monitor.latest?.run).toBe(1)
     monitor.stop()
     expect([monitor.latest, monitor.isOpen]).toEqual([null, false])
+  })
+
+  it('動いている長さは、森を見始めたときと、新しいものが現れたときだけ読む', () => {
+    const { monitor, received, read, ages, signIn } = setUp()
+    const agesOf = (update: ProcessUpdate) => update.processes!.map((p) => p.age)
+    expect(agesOf(monitor.join())).toEqual([null, null])
+    vi.advanceTimersByTime(3000)
+    expect([ages, signIn].map((f) => f.mock.calls.length)).toEqual([0, 0]) // 水槽だけなら、読まない
+    monitor.watchAges(true)
+    const first = monitor.join()
+    expect(agesOf(first)).toEqual([100, null]) // 読めないものがあっても、ほかは出す
+    expect(first.signedIn).toBe(3600)
+    vi.advanceTimersByTime(5000)
+    expect(agesOf(received.at(-1)!)).toEqual([105, null])
+    expect(received.at(-1)!.signedIn).toBe(3605)
+    expect([ages, signIn].map((f) => f.mock.calls.length)).toEqual([1, 1])
+
+    read.mockReturnValue(reading(['app1:1', 5], ['app60:60', 5], ['app2:2', 5]))
+    ages.mockReturnValue([{ name: 'app1:1', value: 999 }, { name: 'app2:2', value: 0.5 }])
+    vi.advanceTimersByTime(4000)
+    expect(agesOf(received.at(-1)!)).toEqual([109, null, 3.5]) // 前に読んだ分は変えない
+    expect(ages).toHaveBeenCalledTimes(2)
+    monitor.watchAges(true)
+    expect(signIn).toHaveBeenCalledTimes(1)
+
+    monitor.watchAges(false)
+    vi.advanceTimersByTime(1000)
+    expect([agesOf(received.at(-1)!), received.at(-1)!.signedIn]).toEqual([[null, null, null], null])
+    monitor.watchAges(true)
+    expect(agesOf(monitor.join())).toEqual([999, null, 0.5])
+  })
+
+  it('動いている長さなどを読めなくても、ほかの値は出し、毎秒はくり返さない', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { monitor, received, ages, signIn } = setUp()
+    for (const source of [ages, signIn]) {
+      source.mockImplementation(() => {
+        throw new Error('試験')
+      })
+    }
+    monitor.watchAges(true)
+    expect(monitor.join()).toMatchObject({ signedIn: null, processes: [{ age: null }, { age: null }] })
+    vi.advanceTimersByTime(3000)
+    expect(received.map((u) => u.processes?.length)).toEqual([2, 2, 2])
+    expect(ages).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
   })
 
   it('読めなければ、nullを知らせる', () => {

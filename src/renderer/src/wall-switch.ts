@@ -1,5 +1,5 @@
 import type { RigoramaApi } from '../../shared/ipc'
-import type { WallKind, WallSettings, WallState } from '../../shared/wallpaper'
+import { showsApps, type WallKind, type WallSettings, type WallState } from '../../shared/wallpaper'
 import { element } from './dom'
 
 const UNSUPPORTED = 'Windows 11の24H2から使えます'
@@ -11,6 +11,8 @@ export class WallSwitch {
   private readonly buttons = [...document.querySelectorAll<HTMLButtonElement>('.wall-set')]
   private readonly ask = element<HTMLDialogElement>('wall-ask')
   private readonly failure = element<HTMLDialogElement>('wall-fail')
+  /** 名前が出ることを確かめている間の、選んだ壁紙。 */
+  private wanted: WallKind = 'tank'
 
   constructor(
     private readonly api: RigoramaApi,
@@ -51,13 +53,15 @@ export class WallSwitch {
   private press(kind: WallKind): void {
     const { state } = this
     if (state.kind === kind) this.change({ kind: null })
-    else if (kind === 'tank' && !state.told && !state.masked) this.ask.showModal()
-    else this.change({ kind })
+    else if (showsApps(kind) && !state.told && !state.masked) {
+      this.wanted = kind
+      this.ask.showModal()
+    } else this.change({ kind })
   }
 
   private agree(change: Partial<WallSettings>): void {
     this.ask.close()
-    this.change({ kind: 'tank', told: true, ...change })
+    this.change({ kind: this.wanted, told: true, ...change })
   }
 
   private receive(state: WallState): void {

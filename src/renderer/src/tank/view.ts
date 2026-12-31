@@ -4,6 +4,7 @@ import { Album, type Sticker } from './album'
 import { Brush, fishSize, shrimpPlace } from './brush'
 import { BUBBLE_LIFE, type Bubble } from './bubbles'
 import type { App, Dweller, Fish, Shrimp } from './creature'
+import type { ClearRange, HabitatView } from './habitat'
 import type { TankModel } from './model'
 import type { TankNames } from './names'
 import { DEPTH, SURFACE, WATER_LINE, type TankSpace } from './space'
@@ -38,11 +39,8 @@ interface Placed {
   sticker: Sticker<Fish> | Sticker<Shrimp>
 }
 
-/** 名札を置いてよい、左右の範囲(ピクセル)。 */
-export type ClearRange = readonly [left: number, right: number]
-
 /** 水槽を、正面から見た絵にする。 */
-export class TankView {
+export class TankView implements HabitatView {
   /** 選んでいる1匹と、一覧でマウスを乗せているアプリ。 */
   chosen: Dweller | null = null
   hovered: App | null = null
@@ -84,7 +82,6 @@ export class TankView {
     this.shrimpAlbum.forget(this.placed.flatMap(({ dweller }) => (dweller.type === 'shrimp' ? [dweller] : [])))
   }
 
-  /** stillなら、水も動かさない。 */
   draw(model: TankModel, still: boolean, range: ClearRange): void {
     const time = still ? 0 : model.time
     const { brush, space } = this
@@ -127,6 +124,9 @@ export class TankView {
     }
     this.tag(model, range)
   }
+
+  /** 水槽の絵は、窓の大きさの紙に描くだけなので、残しておく。 */
+  release(): void {}
 
   /** その場所にいる生き物。重なっていれば、真ん中に近いもの。 */
   dwellerAt(x: number, y: number): Dweller | null {
@@ -355,7 +355,9 @@ export class TankView {
     const room = { left, right, top: height * WATER_LINE, bottom: height - 30 }
     const put = (dweller: Dweller, bright: boolean): void => {
       const { spot } = this.placed.find((p) => p.dweller === dweller)?.sticker ?? {}
-      if (spot && !(dweller.type === 'fish' && dweller.waiting > 0)) tags.put(dweller, spot, bright, dweller.worry, room)
+      if (!spot || (dweller.type === 'fish' && dweller.waiting > 0)) return
+      const tall = dweller.type === 'shrimp' ? 0.5 : dweller.app.look.girth + dweller.puff * 0.4
+      tags.put(dweller, spot, spot.size * tall, bright, dweller.worry, room)
     }
     const told = new Set<App>()
     for (const dweller of model.worried) {

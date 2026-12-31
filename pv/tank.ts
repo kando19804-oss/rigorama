@@ -150,7 +150,7 @@ class Pool {
 
   private read(): void {
     const { without = [], lively = 0.16, cpu = 32 } = this.options
-    this.base = this.sample.next().filter((p) => !without.includes(p.name))
+    this.base = this.sample.next().processes!.filter((p) => !without.includes(p.name))
     for (const p of this.base) {
       if (!this.busy.has(p.id)) this.busy.set(p.id, p.kind !== 'shrimp' && this.random() < lively ? cpu * (0.2 + this.random() * 0.8) : 0)
       p.cpu = this.busy.get(p.id)!
@@ -175,7 +175,7 @@ class Pool {
   add(name: string, kind: Creature, count: number, megabytes: number, cpu: number, quietly: boolean): Fish[] {
     const added = Array.from({ length: count }, (): ProcessStatus => {
       const memory = megabytes * MB * (count > 1 ? 0.6 + this.random() * 0.9 : 1)
-      return { id: ++this.lastId, name, kind, memory, cpu, hung: false }
+      return { id: ++this.lastId, name, kind, memory, cpu, hung: false, age: null }
     })
     this.extras.push(...added)
     // 2回続けて見えたら、飛び込む

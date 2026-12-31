@@ -27,6 +27,7 @@ const process = (id: number, name: string, extra: Partial<ProcessStatus> = {}): 
   memory: 50 * MB,
   cpu: 0,
   hung: false,
+  age: null,
   ...extra
 })
 const many = (count: number, make: (i: number) => ProcessStatus): ProcessStatus[] =>
@@ -787,6 +788,16 @@ describe('見本', () => {
     const { memory } = sample.next()
     expect(memory.used).toBeGreaterThan(used + 5 * 1024 ** 3)
     expect(memory.used).toBeLessThan(memory.total)
+  })
+
+  it('森では、後から始めたゲームが30秒ほどで育つ', () => {
+    const sample = new SampleProcesses(dice())
+    const first = sample.next()
+    expect(first.signedIn).toBeGreaterThan(3600)
+    expect(first.processes!.filter((p) => p.age! < 600).map((p) => p.name)).toEqual(['notecard', 'notecard', 'clipstack'])
+    sample.setScene('game')
+    const game = steps(sample, 30).find((p) => p.kind === 'big')!
+    expect(game.age).toBeGreaterThan(600)
   })
 
   it('説明文があるものと、ないものがある', () => {

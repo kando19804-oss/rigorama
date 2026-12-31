@@ -1,11 +1,12 @@
-import type { WallKind } from '../shared/wallpaper'
+import type { AppPlace } from '../shared/processes'
+import { showsApps, type WallKind } from '../shared/wallpaper'
 
 /** 値を見ている相手。 */
 export interface Viewers {
   /** 窓。hiddenは、最小化している間。 */
   window: 'shown' | 'hidden' | 'closed'
-  /** 窓で、水槽を開いているか。 */
-  tank: boolean
+  /** 窓で開いている、動いているアプリを見せる場所。 */
+  place: AppPlace | null
   wall: WallKind | null
 }
 
@@ -14,15 +15,18 @@ export interface Reading {
   metrics: boolean
   /** pausedは、窓を戻したときに続きから読めるように、開いたまま休む。 */
   processes: 'on' | 'paused' | 'off'
+  /** 森に要る、動いている長さなども読むか。 */
+  ages: boolean
   /** 温度とファンを測り続けてよいか。 */
   sensors: boolean
 }
 
-export function readingFor({ window, tank, wall }: Viewers): Reading {
-  const isWatched = (window === 'shown' && tank) || wall === 'tank'
+export function readingFor({ window, place, wall }: Viewers): Reading {
+  const seen = window === 'shown' ? place : null
   return {
     metrics: window === 'shown' || wall === 'pc',
-    processes: isWatched ? 'on' : tank ? 'paused' : 'off',
+    processes: seen || showsApps(wall) ? 'on' : place ? 'paused' : 'off',
+    ages: seen === 'forest' || wall === 'forest',
     sensors: window !== 'closed' || wall === 'pc'
   }
 }

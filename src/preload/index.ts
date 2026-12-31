@@ -28,7 +28,7 @@ const api: RigoramaApi = {
   onCityUpdate: (listener) => {
     ipcRenderer.on(CHANNELS.cityUpdate, (_event, update) => listener(update))
   },
-  startProcesses: () => ipcRenderer.invoke(CHANNELS.startProcesses),
+  startProcesses: (place) => ipcRenderer.invoke(CHANNELS.startProcesses, place),
   stopProcesses: () => ipcRenderer.invoke(CHANNELS.stopProcesses),
   onProcessUpdate: (listener) => {
     ipcRenderer.on(CHANNELS.processUpdate, (_event, update) => listener(update))

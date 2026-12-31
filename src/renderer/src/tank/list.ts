@@ -2,10 +2,10 @@ import { ORDERS, type Order } from '../../../shared/wallpaper'
 import { element } from '../dom'
 import type { App } from './creature'
 import type { TankNames } from './names'
-import { appRow, careRow, put, writeRow, type AppRow, type CareRow } from './rows'
+import { appRow, careRow, put, writeRow, type AppRow, type CareRow, type RowIcons } from './rows'
 import { MAX_WORRIES, type Worry } from './worry'
 
-/** 一覧と、選んだ魚の欄の分として、水槽の右に空ける幅。style.cssと合わせる。 */
+/** 一覧と、選んだアプリの欄の分として、右に空ける幅。style.cssと合わせる。 */
 export const PANEL_ROOM = 318
 
 /** 大文字と小文字は分けず、数字は大きさで比べる。 */
@@ -49,7 +49,7 @@ interface Hooks {
   onOrder(order: Order): void
 }
 
-/** 水槽の右の、アプリの一覧。 */
+/** 水槽と森の右の、アプリの一覧。 */
 export class AppList {
   private readonly panel = element<HTMLDetailsElement>('tank-list')
   private readonly back = element<HTMLDetailsElement>('tank-back')
@@ -82,6 +82,7 @@ export class AppList {
 
   constructor(
     narrow: MediaQueryList,
+    private icons: RowIcons,
     private readonly names: TankNames,
     private readonly hooks: Hooks
   ) {
@@ -110,14 +111,15 @@ export class AppList {
     this.render()
   }
 
-  /** 選んだ魚の欄を出している間は、一覧を隠す。 */
+  /** 選んだアプリの欄を出している間は、一覧を隠す。 */
   setHidden(hidden: boolean): void {
     this.panel.hidden = hidden
     if (hidden) this.reading = false
   }
 
-  /** 別の水槽を開いたとき。 */
-  reset(): void {
+  /** 水槽か森を、開き直したとき。 */
+  reset(icons: RowIcons): void {
+    this.icons = icons
     this.apps = new Map()
     this.worries = []
     this.careKeys = []
@@ -218,7 +220,7 @@ export class AppList {
     const { key } = app
     const found = this.cares.get(key)
     if (found) return found
-    const care = { app, ...careRow(app) }
+    const care = { app, ...careRow(app, this.icons) }
     care.button.addEventListener('click', () => this.hooks.onCare(key))
     this.watch(care.button, key)
     this.cares.set(key, care)
@@ -245,7 +247,7 @@ export class AppList {
     const { key } = app
     const found = this.rows.get(key)
     if (found) return found
-    const row = appRow(app)
+    const row = appRow(app, this.icons)
     row.button.addEventListener('click', () => this.hooks.onPick(key))
     this.watch(row.button, key)
     this.rows.set(key, row)

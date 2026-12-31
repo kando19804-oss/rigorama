@@ -6,8 +6,9 @@ import type { Creature, ProcessDetail, ProcessStatus, ProcessUpdate } from '../.
 import { cleanText, uniqueTexts } from '../scan/text'
 import { openHungFinder } from './hung'
 import { readMemory } from './memory'
-import { ProcessCounters, type ProcessReading } from './pdh'
+import { ProcessCounters, readProcessAges, type CounterItem, type ProcessReading } from './pdh'
 import { openPrograms, type Programs, type VersionInfo } from './programs'
+import { readSignIn } from './sign-in'
 
 const INTERVAL = 1000
 /** 読み始められなかったときに、もう一度試すまでの時間(ミリ秒)。 */
@@ -87,6 +88,8 @@ interface Known {
   kind: Creature
   /** 場所を読めず、種類を決められなかったか。 */
   blind: boolean
+  /** 始まった時刻(1970年からのミリ秒)。読めなかったらnull。まだ読んでいなければ、ない。 */
+  startedAt?: number | null
 }
 
 /** 前に見たプロセスと突き合わせ、印と種類を付ける。 */
@@ -124,8 +127,36 @@ export class ProcessTracker {
       kind,
       memory: Math.max(0, value),
       cpu: usage.get(instance) ?? null,
-      hung: hung.has(pid)
+      hung: hung.has(pid),
+      age: null
     }))
+  }
+
+  /**
+   * 動いている長さを足す。readは重いので、まだ知らないものがあるときだけ呼ぶ。
+   * 始まった時刻に直して覚え、後は計算する。
+   */
+  addAges(processes: readonly ProcessStatus[], read: () => readonly CounterItem[] | null): ProcessStatus[] {
+    const now = Date.now()
+    const entries = [...this.known]
+    if (entries.some(([, { startedAt }]) => startedAt === undefined)) {
+      const ages = new Map(read()?.map(({ name, value }) => [name, value]))
+      for (const [instance, entry] of entries) {
+        if (entry.startedAt !== undefined) continue
+        const age = ages.get(instance)
+        entry.startedAt = age === undefined ? null : now - age * 1000
+      }
+    }
+    const starts = new Map(entries.map(([, { id, startedAt }]) => [id, startedAt]))
+    return processes.map((p) => {
+      const startedAt = starts.get(p.id) ?? null
+      return { ...p, age: startedAt === null ? null : Math.max(0, (now - startedAt) / 1000) }
+    })
+  }
+
+  /** 次に要るときに、読み直す。 */
+  forgetAges(): void {
+    for (const entry of this.known.values()) delete entry.startedAt
   }
 
   find(id: unknown): Known | null {
@@ -162,6 +193,10 @@ export interface ProcessSources {
   /** 固まっているプロセスの番号を調べる口。 */
   hung(): () => ReadonlySet<number>
   memory(): MemoryUse
+  /** プロセスごとの、動いている長さ(秒)。 */
+  ages(): CounterItem[] | null
+  /** サインインした時刻(1970年からのミリ秒)。 */
+  signIn(): number | null
   /** 今つながっている、このPCのドライブ名。例: C: */
   localDrives(): string[]
 }
@@ -171,10 +206,12 @@ export const processSources = (localDrives: () => string[]): ProcessSources => (
   programs: openPrograms,
   hung: openHungFinder,
   memory: readMemory,
+  ages: readProcessAges,
+  signIn: readSignIn,
   localDrives
 })
 
-/** 水槽を開いている間だけ、動いているプロセスを1秒ごとに読む。 */
+/** 水槽か森を見ている間だけ、動いているプロセスを1秒ごとに読む。 */
 export class ProcessMonitor {
   private counters: ReturnType<ProcessSources['counters']> | null = null
   private programs: Programs | null = null
@@ -182,6 +219,9 @@ export class ProcessMonitor {
   private tracker: ProcessTracker | null = null
   private timer: NodeJS.Timeout | null = null
   private run = 0
+  /** 動いている長さも読むか。 */
+  private aged = false
+  private signedInAt: number | null = null
   /** 最後に読んだ値。休んでいる間は、古くなるので持たない。 */
   latest: ProcessUpdate | null = null
   /** 返事を待っている、バージョン情報の読み取り。同じファイルを重ねて尋ねない。 */
@@ -202,6 +242,15 @@ export class ProcessMonitor {
     if (!this.latest?.processes) return this.start()
     this.resume()
     return this.latest
+  }
+
+  /** 森を見ている間だけ、動いている長さと、サインインしてからの長さも足す。 */
+  watchAges(on: boolean): void {
+    if (on === this.aged) return
+    this.aged = on
+    this.signedInAt = on ? this.attempt('サインインした時刻', () => this.sources.signIn()) : null
+    if (!on) this.tracker?.forgetAges()
+    else if (this.latest) this.latest = this.update(this.latest.processes && this.withAges(this.latest.processes))
   }
 
   /** 前のものが残っていたら、止めてから始める。 */
@@ -243,12 +292,12 @@ export class ProcessMonitor {
     this.timer = this.latest = null
   }
 
-  /** 水槽を開いていなければ、何もしない。 */
+  /** 読み始めていなければ、何もしない。 */
   resume(): void {
     if (this.counters) this.timer ??= setInterval(() => this.onUpdate(this.read()), INTERVAL)
   }
 
-  /** 選んだ魚の分だけを調べる。画面から受け取るのは、前に渡した印だけ。知らない印は断る。 */
+  /** 選んだものの分だけを調べる。画面から受け取るのは、前に渡した印だけ。知らない印は断る。 */
   async describe(ids: unknown): Promise<ProcessDetail> {
     const { programs, tracker } = this
     if (!Array.isArray(ids) || !ids.length || ids.length > MAX_IDS) throw new Error('印の並びが必要')
@@ -298,12 +347,28 @@ export class ProcessMonitor {
   private read(): ProcessUpdate {
     try {
       const reading = this.counters?.read()
-      this.latest = this.update(reading && this.tracker ? this.tracker.update(reading, this.hung()) : null)
+      const processes = reading && this.tracker ? this.tracker.update(reading, this.hung()) : null
+      this.latest = this.update(processes && this.withAges(processes))
     } catch (error) {
       console.warn('プロセスを読めない:', error instanceof Error ? error.message : error)
       this.latest = this.update(null)
     }
     return this.latest
+  }
+
+  private withAges(processes: ProcessStatus[]): ProcessStatus[] {
+    if (!this.aged || !this.tracker) return processes
+    return this.tracker.addAges(processes, () => this.attempt('動いている長さ', () => this.sources.ages()))
+  }
+
+  /** 森の見た目が変わるだけなので、読めなくても、ほかの値は出す。 */
+  private attempt<T>(name: string, read: () => T | null): T | null {
+    try {
+      return read()
+    } catch (error) {
+      console.warn(`${name}を読めない:`, error instanceof Error ? error.message : error)
+      return null
+    }
   }
 
   /** 調べられなくても、ほかの値は出す。 */
@@ -318,7 +383,9 @@ export class ProcessMonitor {
   }
 
   private update(processes: ProcessStatus[] | null): ProcessUpdate {
-    return { run: this.run, cores: Math.max(1, cpus().length), memory: this.sources.memory(), processes }
+    const { run, signedInAt } = this
+    const signedIn = signedInAt === null ? null : Math.max(0, (Date.now() - signedInAt) / 1000)
+    return { run, cores: Math.max(1, cpus().length), memory: this.sources.memory(), signedIn, processes }
   }
 }
 
