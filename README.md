@@ -87,6 +87,18 @@ Windowsのスマート アプリ コントロールがオンだと、実行で�
 Windowsの設定の「アプリ」から、「Rigorama」をアンインストールします。
 直した内容は残ります。それも消すときは、`%APPDATA%\rigorama` フォルダーを消してください。
 
+## Code signing policy（署名の方針）
+
+いまの版には、署名がありません。オープンソースのアプリに無料で署名する [SignPath Foundation](https://signpath.org/) に、応募する準備をしています。認められたら、その後の版に、次のとおりに署名します。
+
+> Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)
+
+- **署名するもの**：このリポジトリのソースから、GitHub Actionsで組み立てた、Rigoramaのプログラムとインストーラーだけです。組み込んでいるほかの作者の部品には、署名を付けません
+- **役割**：一人で作っているので、どちらも [kando19804-oss](https://github.com/kando19804-oss)（結進舎）が受け持ちます
+  - Committers and reviewers：ソースを変え、ほかの人から届いた変更を、取り込む前に確かめます
+  - Approvers：版ごとに、署名してよいかを確かめて承認します
+- **Privacy policy**：This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.（使う人が求めたとき以外は、ほかの機器に情報を送りません。求めたときに何をするかは、「[安心して使うために](#安心して使うために)」に書いています）
+
 ## 不具合の報告と、対応について
 
 [Issues](https://github.com/kando19804-oss/rigorama/issues) で受け付けています。
