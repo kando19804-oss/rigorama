@@ -1,6 +1,8 @@
 /** 5本目のPV(動く壁紙と、プロセスの森と星空)の音。node pv/wall-sound.ts 出力.wav */
 import {
+  ALL_AT,
   BEAT,
+  COUNT_AT,
   DEER_AT,
   DOT_GAP,
   ENTER_AT,
@@ -45,18 +47,18 @@ playChords([
   { at: 1, bars: 1.25, root: 34, notes: [53, 57, 60, 62, 69], tone: [1700, 3000], level: 0.8 }, // B♭maj9。デスクトップ
   { at: 2.25, bars: 0.375, root: 36, notes: [55, 60, 62, 64, 67], tone: [3400, 3800], level: 0.88 }, // C9。水槽
   { at: 2.625, bars: 0.375, root: 38, notes: [53, 57, 60, 64, 69], tone: [3800, 4200], level: 0.9 }, // Dm9。PCの中身
-  { at: 3, bars: 0.25, root: 34, notes: [53, 57, 60, 62, 65], tone: [3200, 1400], level: 0.85 }, // B♭maj9。森
-  { at: 3.25, bars: 1.125, root: 31, notes: [53, 58, 62, 65, 69], tone: [900, 1500], level: 0.7, slow: true, bass: 0.12 }, // Gm9
-  { at: 4.375, bars: 0.625, root: 38, notes: [53, 57, 60, 64, 65], tone: [700, 1300], level: 0.7, slow: true, bass: 0.11 }, // Dm9。鹿
+  { at: 3, bars: 0.75, root: 34, notes: [53, 57, 60, 62, 65], tone: [3200, 1400], level: 0.85 }, // B♭maj9。森
+  { at: 3.75, bars: 0.8125, root: 31, notes: [53, 58, 62, 65, 69], tone: [900, 1500], level: 0.7, slow: true, bass: 0.12 }, // Gm9
+  { at: 4.5625, bars: 0.4375, root: 38, notes: [53, 57, 60, 64, 65], tone: [700, 1300], level: 0.7, slow: true, bass: 0.11 }, // Dm9。鹿
   { at: 5, bars: 0.5, root: 36, notes: [55, 57, 60, 62, 65], tone: [1200, 3800], level: 0.76, bass: 0.13 }, // C9sus4
   { at: 5.5, bars: 1, root: 41, notes: [53, 57, 60, 64, 67], tone: [3200, 3600], level: 0.84 }, // Fmaj9。星座
   { at: 6.5, bars: 0.5, root: 38, notes: [53, 57, 60, 64, 65], tone: [900, 2000], level: 0.78 }, // Dm9。早送り
   { at: 7, bars: 0.5, root: 34, notes: [53, 57, 60, 62, 65], tone: [1900, 3000], level: 0.84 }, // B♭maj9
   { at: 7.5, bars: 0.5, root: 36, notes: [55, 60, 62, 64, 67], tone: [2800, 6000], level: 0.9 }, // C9
   { at: 8, bars: 1, root: 41, notes: [53, 57, 60, 64, 67, 72], tone: [5200, 3200], level: 0.98 }, // Fmaj9。写真
-  { at: 9, bars: 0.25, root: 38, notes: [53, 57, 60, 64, 69], tone: [4200, 4200], level: 0.9 }, // Dm9。水
-  { at: 9.25, bars: 0.25, root: 34, notes: [53, 57, 60, 62, 65], tone: [4200, 4200], level: 0.9 }, // B♭maj9。地
-  { at: 9.5, bars: 0.5, root: 36, notes: [55, 57, 60, 62, 65], tone: [4600, 5400], level: 0.95 }, // C9sus4。天
+  { at: 9, bars: 0.25, root: 38, notes: [53, 57, 60, 64, 69], tone: [4200, 4200], level: 0.9 }, // Dm9。水槽
+  { at: 9.25, bars: 0.25, root: 34, notes: [53, 57, 60, 62, 65], tone: [4200, 4200], level: 0.9 }, // B♭maj9。森
+  { at: 9.5, bars: 0.5, root: 36, notes: [55, 57, 60, 62, 65], tone: [4600, 5400], level: 0.95 }, // C9sus4。星空
   { at: 10, bars: 2, root: 29, notes: [53, 57, 60, 67, 69, 72], tone: [5200, 1500], level: 1 } // Fadd9
 ])
 
@@ -151,6 +153,10 @@ for (const [i, note] of [62, 69, 74, 77].entries()) pluck(PC_AT + (i * BEAT) / 4
 impact(FOREST_AT, 0.55)
 for (const [i, note] of [65, 69, 72, 77].entries()) wood(FOREST_AT + (i * BEAT) / 4, note + 7, 1, 0.6 - i * 0.4)
 
+for (const [i, note] of [72, 77, 81].entries()) pluck(COUNT_AT + i * 0.06, note, 0.8, 0.3 - i * 0.2, 3)
+impact(ALL_AT, 0.7)
+for (const [i, note] of [65, 72, 77, 81, 84].entries()) pluck(ALL_AT + i * 0.05, note, 1.15, i * 0.3 - 0.6, 2.2, 1.2)
+
 // ---- 森: 刻みを抜いて、静かにする ----
 whoosh(ENTER_AT - 0.2, 1.6, 2400, 280, 0.45, 0.2)
 /** 虫の声。 */
@@ -206,7 +212,7 @@ hat(PHOTO_AT + 0.075, 1.4, true) // シャッターの、閉じて開く音
 ;[65, 69, 72, 76, 77, 81, 84, 88].forEach((note, i) => pluck(PHOTO_AT + (i * BEAT) / 8, note, 1.05, 0.7 - i * 0.2, 2.2, 1.2))
 for (const at of beats(PHOTO_AT + BEAT, TRIO[0])) hat(at + BEAT / 2, 0.5, true)
 
-// ---- 水、地、天 ----
+// ---- 水槽、森、星空 ----
 for (const [i, at] of TRIO.entries()) {
   whoosh(at - 0.22, 0.26, 700, 5200, 0.55, 0.95, i - 1)
   impact(at, 0.8)

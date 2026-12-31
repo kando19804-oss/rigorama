@@ -11,6 +11,8 @@ import { openTank } from '../src/renderer/src/tank/tank'
 import { APP_NAME, COPYRIGHT } from '../src/shared/app'
 import { DEFAULT_CASE } from '../src/shared/pc'
 import {
+  ALL_AT,
+  COUNT_AT,
   DEER_AT,
   DOT_GAP,
   ENTER_AT,
@@ -79,11 +81,13 @@ interface Words extends Caption {
 
 const CAPTIONS: readonly Words[] = [
   { from: -1, to: PULL_AT - 0.3, lines: ['PCが本気を出すと、', 'オーロラ。'], mark: { text: 'オーロラ', color: () => AURORA } },
-  { from: PULL_AT + 0.35, to: TANK_AT - 0.2, lines: ['これ、壁紙です。'], mark: { text: '壁紙', color: () => YELLOW }, x: BESIDE, y: 268, scale: 1.34 },
+  { from: PULL_AT + 0.35, to: COUNT_AT - 0.28, lines: ['これ、壁紙です。'], mark: { text: '壁紙', color: () => YELLOW }, x: BESIDE, y: 268, scale: 1.34 },
   // 壁紙が替わるのに合わせて、1行ずつ足す
-  { from: TANK_AT, to: ENTER_AT - 0.1, lines: ['水槽も、'], x: BESIDE, y: 196 },
-  { from: PC_AT, to: ENTER_AT - 0.1, lines: ['PCの中身も、'], x: BESIDE, y: 268 },
-  { from: FOREST_AT, to: ENTER_AT - 0.1, lines: ['森も。'], x: BESIDE, y: 340 },
+  { from: COUNT_AT, to: ENTER_AT - 0.1, lines: ['星空も、'], x: BESIDE, y: 132 },
+  { from: TANK_AT, to: ENTER_AT - 0.1, lines: ['水槽も、'], x: BESIDE, y: 204 },
+  { from: PC_AT, to: ENTER_AT - 0.1, lines: ['PCの中身も、'], x: BESIDE, y: 276 },
+  { from: FOREST_AT, to: ENTER_AT - 0.1, lines: ['森も、'], x: BESIDE, y: 348 },
+  { from: ALL_AT, to: ENTER_AT - 0.1, lines: ['全部、壁紙で動きます。'], mark: { text: '全部', color: () => YELLOW }, x: BESIDE, y: 438, scale: 1.12 },
   { from: ENTER_AT + 0.25, to: DEER_AT - 0.35, lines: ['アプリが、', '木になる。'], mark: { text: '木', color: () => LEAF } },
   { from: DEER_AT, to: SKY_AT - 0.25, lines: ['PCが静かだと、', '鹿が来る。'], mark: { text: '鹿', color: () => YELLOW } },
   { from: SKY_AT + 0.05, to: TRAIL_AT - 0.3, lines: ['星空では、', '星座に。'], mark: { text: '星座', color: () => ICE } },
@@ -184,10 +188,10 @@ const LAYERS: readonly Layer[] = [
       return {
         step(t) {
           forest.step()
-          if (isNow(t, WALK_AT)) forest.walk({ from: { x: 3.1, d: 12.8 }, to: { x: 0.9, d: 11 } })
+          if (isNow(t, WALK_AT)) forest.walk({ from: { x: 2.7, d: 12.5 }, to: { x: 0.9, d: 11 } })
         },
         draw({ g }, t) {
-          const zoom = along(t, [[ENTER_AT - 0.1, 1], [ENTER_AT + 1.4, 1.22], [DEER_AT - 0.6, 1.28], [DEER_AT + 1.7, 2.05], [SKY_AT + 0.4, 2.12]])
+          const zoom = along(t, [[ENTER_AT - 0.1, 1], [ENTER_AT + 1, 1.22], [DEER_AT - 0.4, 1.28], [DEER_AT + 1.4, 2.05], [SKY_AT + 0.4, 2.12]])
           const near = clamp((zoom - 1.22) / 0.8)
           const [x, y] = forest.model.stag.isHere ? forest.deerAt : [700, 420]
           const place = forest.show(g, zoom, [lerp(760, x, near), lerp(330, y, near)], [lerp(720, 880, near), lerp(330, 400, near)])
@@ -238,7 +242,7 @@ const LAYERS: readonly Layer[] = [
   { from: TRIO[0], to: LOGO_AT, fade: 0, create: () => new Trio() }
 ]
 
-/** 水、地、天を、縦に3つ並べる。 */
+/** 水槽、森、星空を、横に3つ並べる。 */
 class Trio implements Act {
   private readonly pool = new Pool({ seed: 41, zoom: 1.3, lively: 0.42 })
   private readonly forest = new ForestStage(12, 2)
@@ -263,11 +267,11 @@ class Trio implements Act {
     const wide = WIDTH / 3
     const push = (at: number): number => 1 + (t - at) * 0.02
     const panels = [
-      { word: '水', name: 'プロセスの水槽', paint: (p: G, at: number) => void this.pool.show(p, 1.3 * push(at), [510, 285], [640, 380]) },
-      { word: '地', name: 'プロセスの森', paint: (p: G, at: number) => void this.forest.show(p, 1.75 * push(at), this.forest.deerAt, [640, 470]) },
-      { word: '天', name: 'プロセスの星空', paint: (p: G, at: number) => void this.sky.show(p, 1.35 * push(at), [448, 235], [640, 350]) }
+      { name: 'プロセスの水槽', paint: (p: G, at: number) => void this.pool.show(p, 1.3 * push(at), [510, 285], [640, 380]) },
+      { name: 'プロセスの森', paint: (p: G, at: number) => void this.forest.show(p, 1.75 * push(at), this.forest.deerAt, [640, 470]) },
+      { name: 'プロセスの星空', paint: (p: G, at: number) => void this.sky.show(p, 1.35 * push(at), [448, 235], [640, 350]) }
     ]
-    panels.forEach(({ word, name, paint }, i) => {
+    panels.forEach(({ name, paint }, i) => {
       const at = TRIO[i]!
       const p = easeOut(ramp(t, at - 0.06, 0.34))
       if (p <= 0) return
@@ -281,23 +285,17 @@ class Trio implements Act {
       g.clip()
       g.drawImage(page.canvas, i * wide - wide, slide, WIDTH, HEIGHT)
       const shade = g.createLinearGradient(0, slide, 0, slide + HEIGHT)
-      shade.addColorStop(0, 'rgba(4,13,17,.62)')
-      shade.addColorStop(0.45, 'rgba(4,13,17,.12)')
-      shade.addColorStop(0.8, 'rgba(4,13,17,.2)')
+      shade.addColorStop(0, 'rgba(4,13,17,.2)')
+      shade.addColorStop(0.7, 'rgba(4,13,17,.05)')
       shade.addColorStop(1, 'rgba(4,13,17,.8)')
       g.fillStyle = shade
       g.fillRect(i * wide, slide, wide, HEIGHT)
-      const pop = easeOutBack(ramp(t, at + 0.02, 0.36))
       g.textAlign = 'center'
-      g.shadowColor = 'rgba(4,13,17,.9)'
-      g.shadowBlur = 26
+      g.shadowColor = 'rgba(4,13,17,.95)'
+      g.shadowBlur = 14
       g.fillStyle = INK
-      g.globalAlpha = Math.min(1, pop * 2)
-      g.font = `700 ${150 * (0.7 + 0.3 * pop)}px ${FONT}`
-      g.fillText(word, (i + 0.5) * wide, slide + 218)
-      g.globalAlpha = ramp(t, at + 0.22, 0.25)
-      g.shadowBlur = 12
-      g.font = `600 29px ${FONT}`
+      g.globalAlpha = ramp(t, at + 0.1, 0.25)
+      g.font = `600 36px ${FONT}`
       g.fillText(name, (i + 0.5) * wide, slide + 622)
       g.restore()
       if (!i) return
@@ -315,7 +313,7 @@ export class WallFilm implements Movie {
 
   static async create(canvas: HTMLCanvasElement): Promise<WallFilm> {
     stopClock()
-    const others = `${APP_NAME}${COPYRIGHT}ごみ箱作業写真スターハーバー水地天プロセスの水槽森星空種類アプリメモリ温度使用率消費電力℃回転数ファン―—サインインから時間と分直近の壁紙は、Windows 11の24H2から。映像のデータは架空です。時間は縮めています無料の試作版をGitHubで公開中0123456789.,:/%()（）+×ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-…　`
+    const others = `${APP_NAME}${COPYRIGHT}ごみ箱作業写真スターハーバープロセスの水槽森星空種類アプリメモリ温度使用率消費電力℃回転数ファン―—サインインから時間と分直近の壁紙は、Windows 11の24H2から。映像のデータは架空です。時間は縮めています無料の試作版をGitHubで公開中0123456789.,:/%()（）+×ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-…　`
     await loadFonts(JSON.stringify(CAPTIONS) + others)
     return new WallFilm(canvas)
   }
