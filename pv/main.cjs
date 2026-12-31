@@ -1,4 +1,4 @@
-// 1コマずつ描いて、ffmpegに渡す。使い方: electron pv/main.cjs --from=0 --to=600 --out=a.mp4 か --stills=1,2.5 --out=フォルダー。2本目は --movie=howto、3本目は --movie=city、4本目は --movie=tank も付ける
+// 1コマずつ描いて、ffmpegに渡す。使い方: electron pv/main.cjs --from=0 --to=600 --out=a.mp4 か --stills=1,2.5 --out=フォルダー。2本目は --movie=howto、3本目は --movie=city、4本目は --movie=tank、5本目は --movie=wall も付ける
 const { app, BrowserWindow, ipcMain } = require('electron')
 const { join } = require('node:path')
 

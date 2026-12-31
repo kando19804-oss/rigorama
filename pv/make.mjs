@@ -1,11 +1,11 @@
-// PVを作る。使い方: node pv/make.mjs(1本目。pv/out/rigorama-pv.mp4) か node pv/make.mjs howto(使い方。pv/out/rigorama-howto.mp4)か node pv/make.mjs city(ディスクの街。pv/out/rigorama-city.mp4)か node pv/make.mjs tank(プロセスの水槽。pv/out/rigorama-tank.mp4)
+// PVを作る。使い方: node pv/make.mjs(1本目。pv/out/rigorama-pv.mp4) か node pv/make.mjs howto(使い方。pv/out/rigorama-howto.mp4)か node pv/make.mjs city(ディスクの街。pv/out/rigorama-city.mp4)か node pv/make.mjs tank(プロセスの水槽。pv/out/rigorama-tank.mp4)か node pv/make.mjs wall(動く壁紙と、森と星空。pv/out/rigorama-wall.mp4)
 import { execFileSync, spawn } from 'node:child_process'
 import { rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { FPS, SECONDS } from './clock.ts'
 
-const SOUNDS = { pv: 'sound.ts', howto: 'howto-sound.ts', city: 'city-sound.ts', tank: 'tank-sound.ts' }
+const SOUNDS = { pv: 'sound.ts', howto: 'howto-sound.ts', city: 'city-sound.ts', tank: 'tank-sound.ts', wall: 'wall-sound.ts' }
 const movie = process.argv[2] ?? 'pv'
 if (!Object.hasOwn(SOUNDS, movie)) throw new Error(`知らないPV: ${movie}`)
 const sound = SOUNDS[movie]

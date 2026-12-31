@@ -87,7 +87,7 @@ const CAPTIONS: readonly Caption[] = [
 ]
 
 /** 毎回同じ並びになる乱数。分けて同時に描いても、つなぎ目が合うようにする。 */
-function dice(seed: number): () => number {
+export function dice(seed: number): () => number {
   let state = seed
   return () => {
     state = (state + 0x6d2b79f5) >>> 0
@@ -109,7 +109,7 @@ interface PoolOptions {
 }
 
 /** 1つの場面で使う、見本のプロセスの入った水槽。 */
-class Pool {
+export class Pool {
   readonly canvas = document.createElement('canvas')
   readonly space = new TankSpace()
   readonly view: TankView
@@ -230,7 +230,7 @@ interface Scene {
 }
 
 /** 泳ぐ向きと場所を決める。 */
-function put(f: Fish, x: number, y: number, z: number, right: boolean, speed: number): void {
+export function put(f: Fish, x: number, y: number, z: number, right: boolean, speed: number): void {
   Object.assign(f, { x, y, z, yaw: right ? 0 : Math.PI, pitch: 0, turn: 0, speed, resting: false, mood: 99, fade: 1, diving: 0, waiting: 0 })
   f.goal = { x: right ? 40 : -40, y, z }
   f.length = f.goalLength

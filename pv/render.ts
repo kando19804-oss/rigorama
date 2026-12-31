@@ -8,6 +8,7 @@ import { Film } from './film'
 import { HowTo } from './howto'
 import { HEIGHT, RATIO, WIDTH, type Movie } from './parts'
 import { TankFilm } from './tank'
+import { WallFilm } from './wall'
 
 // ビルドに取り込まれないように、動かすときに読む
 const load = (globalThis as unknown as { require: (name: string) => any }).require
@@ -15,7 +16,10 @@ const { ipcRenderer } = load('electron')
 const { spawn } = load('node:child_process')
 const { writeFileSync, mkdirSync } = load('node:fs')
 
-const MOVIES: Record<string, { create(canvas: HTMLCanvasElement): Promise<Movie> }> = { pv: Film, howto: HowTo, city: CityFilm, tank: TankFilm }
+const MOVIES: Record<string, { create(canvas: HTMLCanvasElement): Promise<Movie> }> = {
+  ...{ pv: Film, howto: HowTo, city: CityFilm },
+  ...{ tank: TankFilm, wall: WallFilm }
+}
 /** 描き出す前に、捨てるコマの数。水槽の魚は何コマかに1回だけ描き直すので、つなぎ目でずれないようにする。 */
 const WARM_UP = 16
 const option = (name: string): string | undefined =>
