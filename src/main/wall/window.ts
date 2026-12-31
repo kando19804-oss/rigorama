@@ -124,6 +124,10 @@ export class WallWindow implements Stage {
     return (this.opened ??= openDesktop())
   }
 
+  /**
+   * insertやshowInactiveの途中で、窓のresizeやhideなどのイベントが起きることがある。その中でkoffiを呼ぶと、
+   * 途中の呼び出しを壊すので、そういう受け手を付けないこと。
+   */
   private show(win: BrowserWindow): void {
     if (this.win !== win || this.checking) return
     try {

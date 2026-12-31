@@ -204,6 +204,10 @@ export class ProcessMonitor {
   start(): ProcessUpdate {
     this.stop()
     this.run++
+    return this.open()
+  }
+
+  private open(): ProcessUpdate {
     if (this.findHung === findNothing) this.findHung = null // 前に失敗していても、開くたびに試す
     try {
       const programs = (this.programs ??= this.sources.programs())
@@ -213,7 +217,10 @@ export class ProcessMonitor {
       console.warn('プロセスを読めない:', error instanceof Error ? error.message : error)
       this.stop()
       // 壁紙では、本人が開き直すことがない
-      this.timer = setTimeout(() => this.onUpdate(this.start()), RETRY)
+      this.timer = setTimeout(() => {
+        this.timer = null
+        this.onUpdate(this.open())
+      }, RETRY)
       return this.update(null)
     }
     this.resume()

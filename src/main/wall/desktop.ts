@@ -141,7 +141,13 @@ export function openDesktop(): Desktop {
   }
   const onMessage = koffi.register((window: number, message: number, w: number | bigint, l: number | bigint): unknown => {
     // エクスプローラーが、落ちたときは見張りに、自分で終わったときは入れ物に、先に届く
-    if ((message === NC_DESTROY && window === guard) || (message === DESTROY && window === box)) free()
+    if ((message === NC_DESTROY && window === guard) || (message === DESTROY && window === box)) {
+      try {
+        free()
+      } catch (error) {
+        console.error('壁紙の窓を外に出せない:', error) // ここから投げると、後の知らせを処理できなくなる
+      }
+    }
     if (message === NC_DESTROY && window === box) box = guard = 0
     return usual(window, message, w, l)
   }, koffi.pointer(windowProc))

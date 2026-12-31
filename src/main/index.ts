@@ -8,7 +8,6 @@ import {
   dialog,
   ipcMain,
   Notification,
-  powerMonitor,
   session,
   shell,
   utilityProcess,
@@ -41,6 +40,7 @@ import { createVendorLookup } from './scan/mac'
 import { findTargets, scan } from './scan/scan'
 import { TrayIcon } from './tray'
 import { WallKeeper } from './wall/keeper'
+import { openPowerCheck } from './wall/power'
 import { WallWindow } from './wall/window'
 
 /** 開発中だけ使う、画面を配るサーバー。 */
@@ -185,6 +185,8 @@ function showWall(): void {
   wall?.sendScene() // だめなら、もう一度ここに来る
 }
 
+/** 電池で動いているかを、壁紙に反映する。 */
+let checkPower = (): void => {}
 /** 前に選んだ壁紙の設定を読み終えたら、済む。 */
 let wallLoaded: Promise<void> = Promise.resolve()
 
@@ -200,9 +202,9 @@ async function startWall(wait: number): Promise<void> {
     },
     onLost: () => walls.lost()
   })
-  const checkPower = (): void => walls.setBattery(powerMonitor.isOnBatteryPower())
+  const isOnBattery = openPowerCheck()
+  checkPower = () => walls.setBattery(isOnBattery())
   checkPower()
-  // 切り替わった知らせは、Windowsでは届かないことがあるので、自分で確かめる
   setInterval(() => {
     if (walls.state.kind) checkPower()
   }, POWER_INTERVAL)
@@ -344,9 +346,10 @@ function registerHandlers(): void {
     await wallLoaded
     return walls.state
   })
-  handle(CHANNELS.changeWall, (_event, change: unknown) =>
+  handle(CHANNELS.changeWall, (_event, change: unknown) => {
+    checkPower() // 選んでいない間は、確かめていない
     walls.change(parseWallSettings({ ...walls.settings, ...record(change, 'wall') }))
-  )
+  })
   handle(CHANNELS.seeWallFailure, () => walls.seen())
   ipcMain.on(CHANNELS.wallReady, ({ sender }) => {
     if (wall?.isFrom(sender)) wall.ready()

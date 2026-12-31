@@ -311,6 +311,7 @@ describe('水槽を開いている間の読み取り', () => {
     expect(received).toHaveLength(0)
     vi.advanceTimersByTime(3000)
     expect(received.map((u) => u.processes?.length)).toEqual([2, 2, 2])
+    expect(received.map((u) => u.run)).toEqual([1, 1, 1]) // 待っている画面が、そのまま受け取れる
     monitor.stop()
     counters.mockImplementationOnce(() => {
       throw new Error('試験')
