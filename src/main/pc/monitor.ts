@@ -4,7 +4,6 @@ import { cpuUsage } from './cpu'
 import { readMemory } from './memory'
 import { NvidiaGpu, type NvidiaReading } from './nvml'
 import { gpuUsage, PerformanceCounters, type CounterItem } from './pdh'
-import type { SensorReading } from './sensors'
 
 const INTERVAL = 1000
 
@@ -16,8 +15,11 @@ export interface Sources {
   nvidia: { read(): NvidiaReading } | null
 }
 
+/** 使用率とは別の口で読む、温度とファン。読めない値はnull。 */
+export type HeatReading = Pick<PcMetrics, 'cpuTemperature' | 'fans'>
+
 /** 使えない機能があっても、ほかの値は出せるようにする。 */
-function openSources(): Sources {
+export function openSources(): Sources {
   const open = <T>(name: string, create: () => T): T | null => {
     try {
       return create()
@@ -42,8 +44,8 @@ export class PcMonitor {
 
   constructor(
     private readonly onMetrics: (metrics: PcMetrics) => void,
-    /** 本人がオンにしたときだけ読める、温度とファン。 */
-    private readonly readSensors: () => SensorReading | null = () => null,
+    /** 読めない間はnull。 */
+    private readonly readSensors: () => HeatReading | null = () => null,
     private readonly open: () => Sources = openSources
   ) {}
 

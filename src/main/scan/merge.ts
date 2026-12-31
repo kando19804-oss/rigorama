@@ -7,7 +7,7 @@ import type { MdnsFindings, MdnsService } from './mdns'
 import type { NetbiosInfo } from './netbios'
 import type { UpnpDescription } from './ssdp'
 import { cleanText, uniqueTexts } from './text'
-import type { ArpEntry } from './windows'
+import type { ArpEntry } from './command'
 
 export interface Sighting {
   by: Set<FoundBy>

@@ -9,7 +9,7 @@ import {
   parseTemperature
 } from '../../src/main/pc/disk-data'
 import type { DiskDevice, DiskIo } from '../../src/main/pc/disk-io'
-import { DiskMonitor, type DiskUpdate } from '../../src/main/pc/disks'
+import { DiskMonitor, openWindowsDisks, type DiskUpdate } from '../../src/main/pc/disks'
 import type { DiskStatus } from '../../src/shared/disk'
 
 // Windowsの返事の形をした、架空のデータ
@@ -259,7 +259,7 @@ describe('ディスクの見張り', () => {
 
   const watch = (io: FakeIo) => {
     const received: DiskStatus[][] = []
-    monitor = new DiskMonitor(({ shown }) => void (shown && received.push(shown)), () => io, 'C:')
+    monitor = new DiskMonitor(({ shown }) => void (shown && received.push(shown)), () => openWindowsDisks(io), 'C:')
     monitor.start('detail')
     return { received, latest: () => received.at(-1)!, monitor }
   }
@@ -582,7 +582,7 @@ describe('ディスクの見張り', () => {
 
     const rest = (io: FakeIo, firstWait?: number) => {
       const received: DiskUpdate[] = []
-      monitor = new DiskMonitor((update) => received.push(update), () => io, 'C:')
+      monitor = new DiskMonitor((update) => received.push(update), () => openWindowsDisks(io), 'C:')
       monitor.start('health', firstWait)
       return { received, latest: () => received.at(-1)!.all, monitor }
     }
@@ -792,7 +792,8 @@ describe('ディスクの見張り', () => {
       ({ shown }) => received.push(shown!),
       () => {
         throw new Error('使えない')
-      }
+      },
+      'C:'
     )
     monitor.start('detail')
     await pass(20_000)

@@ -27,7 +27,9 @@ export class CityService {
   constructor(
     private readonly launch: LaunchWalk,
     /** 今つながっている、このPCのドライブ名。 */
-    private readonly localDrives: () => string[]
+    private readonly localDrives: () => string[],
+    /** ドライブの、走査を始める場所。 */
+    private readonly rootOf: (drive: string) => string = (drive) => `${drive}\\`
   ) {}
 
   /** 画面に出すドライブに、街を見るときに渡す印を付ける。 */
@@ -60,7 +62,7 @@ export class CityService {
       if (run === this.runs) this.stop()
     }
     const end = this.launch(
-      { root: `${drive}\\`, used },
+      { root: this.rootOf(drive), used },
       (report) => {
         if (run !== this.runs || !this.end) return // 止めた後に届いたもの
         last = report

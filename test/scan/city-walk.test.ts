@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { usedSize, walk, type Inspected, type WalkIo } from '../../src/main/city/walk'
 import { CityTally } from '../../src/shared/city-tally'
+
+// Windowsのドライブを走査する試験なので、ほかのOSで動かしても、場所はWindowsの書き方でつなぐ
+vi.mock('node:path', async (load) => (await load<typeof import('node:path')>()).win32)
 
 const MB = 2 ** 20
 const CLUSTER = 4096

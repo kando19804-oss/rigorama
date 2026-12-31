@@ -1,6 +1,5 @@
 import './threads'
 import { readFile, writeFile } from 'node:fs/promises'
-import { release } from 'node:os'
 import { join } from 'node:path'
 import {
   app,
@@ -14,7 +13,7 @@ import {
   type BrowserWindowConstructorOptions,
   type IpcMainInvokeEvent
 } from 'electron'
-import { APP_ID, APP_NAME, TOAST_ID } from '../shared/app'
+import { APP_NAME } from '../shared/app'
 import { CHANNELS, type ExportFormat } from '../shared/ipc'
 import { parseNetwork } from '../shared/network'
 import { DEFAULT_CASE, parseCaseConfig, type CaseConfig } from '../shared/pc'
@@ -31,17 +30,16 @@ import { JsonFile } from './json-file'
 import { isDiskWaiting } from './pc/disk-io'
 import { DiskMonitor } from './pc/disks'
 import { PcMonitor } from './pc/monitor'
-import { ProcessMonitor, processSources } from './pc/processes'
+import { ProcessMonitor } from './pc/processes'
 import { launchHelper, SensorHelper } from './pc/sensors'
 import { readingFor, type Viewers } from './reading'
 import { SavedStore } from './saved-store'
 import { ScanService } from './scan-service'
 import { createVendorLookup } from './scan/mac'
 import { findTargets, scan } from './scan/scan'
+import { system, type WallScreen } from './system'
 import { TrayIcon } from './tray'
 import { WallKeeper } from './wall/keeper'
-import { openPowerCheck } from './wall/power'
-import { WallWindow } from './wall/window'
 
 /** 開発中だけ使う、画面を配るサーバー。 */
 const DEV_URL = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
@@ -52,26 +50,12 @@ const readData = (file: string): Promise<string> => readFile(join(dataFolder, fi
 const DRIVER_SITE = 'https://pawnio.eu/'
 const PROJECT_SITE = 'https://github.com/kando19804-oss/rigorama'
 
-/** 窓を出さずに、アイコンだけで始める印。Windowsと一緒に始まるときに付く。 */
-const HIDDEN = '--hidden'
-/** Windowsの起動を遅くしないように、一緒に始まったときは、ディスクを読むのを少し待つ(ミリ秒)。 */
+/** OSの起動を遅くしないように、一緒に始まったときは、ディスクを読むのを少し待つ(ミリ秒)。 */
 const HIDDEN_START_WAIT = 60_000
 /** 同じく、壁紙を出すのを待つ時間(ミリ秒)。 */
 const HIDDEN_WALL_WAIT = 10_000
 /** 電池で動いているかを確かめる間隔(ミリ秒)。 */
 const POWER_INTERVAL = 3000
-/** 壁紙を出せる、いちばん古いWindowsの番号。Windows 11の24H2。 */
-const WALL_BUILD = 26100
-
-const LOGIN_ITEM = {
-  path: process.execPath,
-  args: app.isPackaged ? [HIDDEN] : [app.getAppPath(), HIDDEN]
-}
-
-/** 管理者権限が要る値だけを読む、別のプログラム。 */
-const helperPath = app.isPackaged
-  ? join(process.resourcesPath, 'helper', 'Rigorama.Sensors.exe')
-  : join(app.getAppPath(), 'helper/bin/Release/net48/win-x64/Rigorama.Sensors.exe')
 
 /** 画面を操作する窓。壁紙用の窓は、含めない。 */
 let mainWindow: BrowserWindow | null = null
@@ -83,17 +67,19 @@ function notify(channel: string, ...args: unknown[]): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args)
 }
 
-const sensors = new SensorHelper(launchHelper(helperPath), () => notify(CHANNELS.sensorsLost))
+/** 管理者権限が要る値だけを読む、別のプログラム。 */
+const sensors = new SensorHelper(launchHelper(system.helper ?? ''), () => notify(CHANNELS.sensorsLost))
 const monitor = new PcMonitor(
   (metrics) => {
     if (viewers.window === 'shown') notify(CHANNELS.pcMetrics, metrics)
     if (viewers.wall === 'pc') wall?.send(CHANNELS.pcMetrics, metrics)
   },
-  () => sensors.read()
+  system.readSensors ?? (() => sensors.read()),
+  () => system.openSources()
 )
 const processes = new ProcessMonitor(
   sendProcesses,
-  processSources(
+  system.processSources(
     () => disks.localDrives(),
     () => new Set(app.getAppMetrics().map(({ pid }) => pid))
   )
@@ -137,13 +123,17 @@ const launchWalk: LaunchWalk = (request, onReport, onExit) => {
     child.kill()
   }
 }
-const cities = new CityService(launchWalk, () => disks.localDrives())
+const cities = new CityService(launchWalk, () => disks.localDrives(), system.rootOf)
 
-const disks = new DiskMonitor(({ all, shown, located }) => {
-  if (shown) notify(CHANNELS.disks, cities.mark(shown))
-  tray?.update(all)
-  if (located) alerts.check(all) // 通知にはドライブ名を書くので、分かるまで待つ
-})
+const disks = new DiskMonitor(
+  ({ all, shown, located }) => {
+    if (shown) notify(CHANNELS.disks, cities.mark(shown))
+    tray?.update(all)
+    if (located) alerts.check(all) // 通知にはドライブ名を書くので、分かるまで待つ
+  },
+  () => system.openDisks(),
+  system.systemDrive()
+)
 
 const consent = new Consent(join(app.getPath('userData'), 'consent.json'))
 const scans = new ScanService({
@@ -175,9 +165,9 @@ const readCase = (): Promise<CaseConfig> => readSettings(caseFile, DEFAULT_CASE,
 /** 壁紙に映す、ケースの構成。 */
 let shownCase = DEFAULT_CASE
 /** 壁紙用の窓。アプリの準備ができるまではnull。 */
-let wall: WallWindow | null = null
+let wall: WallScreen | null = null
 const walls = new WallKeeper(
-  Number(release().split('.')[2]) >= WALL_BUILD,
+  system.canShowWall(),
   { open: () => wall?.open(), close: () => wall?.close() },
   (settings) =>
     void wallFile.write(settings).catch((error: unknown) => console.error('壁紙の設定を保存できない:', error)),
@@ -199,7 +189,7 @@ let checkPower = (): void => {}
 let wallLoaded: Promise<void> = Promise.resolve()
 
 async function startWall(wait: number): Promise<void> {
-  wall = new WallWindow({
+  wall = system.createWall({
     create: (options) => createGuarded(options, 'wall'),
     scene: () => {
       const { active, settings } = walls
@@ -210,7 +200,7 @@ async function startWall(wait: number): Promise<void> {
     },
     onLost: () => walls.lost()
   })
-  const isOnBattery = openPowerCheck()
+  const isOnBattery = system.openPowerCheck()
   checkPower = () => walls.setBattery(isOnBattery())
   checkPower()
   setInterval(() => {
@@ -238,7 +228,7 @@ let tray: TrayIcon | null = null
 /** アプリを終える途中か。 */
 let quitting = false
 
-/** Windowsの通知。片付けられると、押されたことが分からなくなるので、押されるまで持っておく。 */
+/** 出した通知。片付けられると、押されたことが分からなくなるので、押されるまで持っておく。 */
 const notifications = new Set<Notification>()
 
 function showNotification({ title, body }: Alert, onFailed: () => void): void {
@@ -277,9 +267,6 @@ async function tellResident(): Promise<void> {
 
 /** 通知領域のアイコンの、「壁紙をやめる」。 */
 const endWall = (): void => walls.change({ ...walls.settings, kind: null })
-
-const startsWithWindows = (): boolean =>
-  app.getLoginItemSettings(LOGIN_ITEM).executableWillLaunchAtLogin
 
 /** 操作する窓からの頼みだけを受ける。壁紙用の窓からは、値と設定を受け取ること以外、何も頼めない。 */
 const isFromMain = (sender: Electron.WebContents): boolean =>
@@ -331,7 +318,7 @@ function registerHandlers(): void {
   })
   handle(CHANNELS.stopProcesses, () => adjustReading({ place: null }))
   handle(CHANNELS.describeProcesses, (_event, ids: unknown) => processes.describe(ids))
-  handle(CHANNELS.startSensors, () => sensors.start())
+  handle(CHANNELS.startSensors, () => (system.helper === null ? 'failed' : sensors.start()))
   handle(CHANNELS.stopSensors, () => sensors.stop())
   handle(CHANNELS.isMeasuring, () => sensors.running)
   handle(CHANNELS.loadNotices, () => readData('third-party-notices.txt'))
@@ -343,10 +330,10 @@ function registerHandlers(): void {
       choosePath(win, known, fileName)
     return saveExport(format, data, choose, writeExport)
   })
-  handle(CHANNELS.getAutoStart, startsWithWindows)
+  handle(CHANNELS.getAutoStart, () => system.isAutoStart())
   handle(CHANNELS.setAutoStart, (_event, on: unknown) => {
-    app.setLoginItemSettings({ openAtLogin: bool(on, 'on'), name: APP_ID, ...LOGIN_ITEM })
-    return startsWithWindows()
+    system.setAutoStart(bool(on, 'on'))
+    return system.isAutoStart()
   })
   handle(CHANNELS.listTargets, () => scans.listTargets())
   handle(CHANNELS.startScan, (event, targetId: unknown) =>
@@ -425,7 +412,7 @@ function createGuarded(options: BrowserWindowConstructorOptions, page: 'index' |
       spellcheck: false
     }
   })
-  if (app.isPackaged) win.removeMenu()
+  system.dress(win)
 
   // WebRTCは使わない。下のonBeforeRequestを通らないので、外と直接やり取りできないようにしておく
   win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
@@ -448,7 +435,7 @@ function createWindow(): void {
       minWidth: 480,
       minHeight: 560,
       show: false,
-      autoHideMenuBar: true
+      ...system.windowOptions
     },
     'index'
   )
@@ -470,6 +457,7 @@ function createWindow(): void {
   })
   win.on('minimize', () => stopReading('hidden'))
   win.on('restore', startReading)
+  system.windowOpened(win, () => stopReading('hidden'), startReading)
   // Windowsの終了のほか、ほかのインストーラーが、アプリを閉じるように頼んできたときにも届く
   win.on('session-end', () => app.quit())
   win.on('closed', () => {
@@ -478,25 +466,26 @@ function createWindow(): void {
     stopReading('closed')
     scans.cancel()
     cities.stop()
-    if (!quitting) void tellResident()
+    if (quitting) return
+    system.windowClosed()
+    void tellResident()
   })
 }
 
-app.setAppUserModelId(APP_ID)
-app.setToastActivatorCLSID(TOAST_ID)
+system.prepare()
 
 // 2つ同時に動くと、直した内容を互いに上書きしてしまう。2つ目は開かず、今の窓を前に出す
 if (!app.requestSingleInstanceLock()) app.quit()
 app.on('second-instance', (_event, args) => {
-  if (!args.includes(HIDDEN)) void app.whenReady().then(openWindow)
+  if (system.wantsWindow(args)) void app.whenReady().then(openWindow)
 })
 
 void app.whenReady().then(() => {
   if (!app.hasSingleInstanceLock()) return
 
   registerHandlers()
-  tray = new TrayIcon(dataFolder, { open: openWindow, endWall, quit: () => app.quit() })
-  const isHidden = process.argv.includes(HIDDEN)
+  tray = new TrayIcon(dataFolder, system.tray, { open: openWindow, endWall, quit: () => app.quit() })
+  const isHidden = system.startsHidden()
   wallLoaded = startWall(isHidden ? HIDDEN_WALL_WAIT : 0).catch((error: unknown) =>
     console.error('壁紙の準備ができない:', error)
   )

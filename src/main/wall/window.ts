@@ -2,9 +2,9 @@ import { powerMonitor, screen, type BrowserWindow, type BrowserWindowConstructor
 import { APP_NAME } from '../../shared/app'
 import { CHANNELS } from '../../shared/ipc'
 import type { WallScene } from '../../shared/wallpaper'
+import type { WallScreen } from '../system'
 import { isCovered } from './cover'
 import { openDesktop, POWER_MESSAGE, type Desktop } from './desktop'
-import type { Stage } from './keeper'
 
 /** 隠れているかと、外れていないかを確かめる間隔(ミリ秒)。見えたら1秒以内に描き始められるように、少し短くする。 */
 const CHECK_INTERVAL = 900
@@ -16,7 +16,7 @@ const READY_TIMEOUT = 15_000
  */
 const PAINT_TIMEOUT = 1500
 
-interface Hooks {
+export interface WallHooks {
   /** 守りを付けた窓を作り、壁紙の画面を読み込む。 */
   create(options: BrowserWindowConstructorOptions): BrowserWindow
   /** 映すもの。選んでいなければnull。 */
@@ -27,7 +27,7 @@ interface Hooks {
 }
 
 /** 壁紙用の窓。デスクトップの中に入れ、見えない間は描くのを休ませる。 */
-export class WallWindow implements Stage {
+export class WallWindow implements WallScreen {
   private win: BrowserWindow | null = null
   private handle = 0
   private scale = 1
@@ -43,7 +43,7 @@ export class WallWindow implements Stage {
   private sentInsets = ''
   private stopWatching: () => void = () => {}
 
-  constructor(private readonly hooks: Hooks) {
+  constructor(private readonly hooks: WallHooks) {
     powerMonitor.on('lock-screen', () => (this.locked = true))
     powerMonitor.on('unlock-screen', () => (this.locked = false))
   }

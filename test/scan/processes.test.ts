@@ -7,6 +7,7 @@ import {
   parseInstance,
   ProcessMonitor,
   ProcessTracker,
+  WINDOWS_RULES,
   type ProcessSources
 } from '../../src/main/pc/processes'
 import { decodeLanguages, decodeServices, programOf, type Programs } from '../../src/main/pc/programs'
@@ -222,6 +223,7 @@ describe('水槽を開いている間の読み取り', () => {
     const signIn = vi.fn((): number | null => Date.now() - 3600_000)
     const gpu = { read: vi.fn((_skip: ReadonlySet<number>): number | null => 30), close: vi.fn() }
     const sources: ProcessSources = {
+      rules: WINDOWS_RULES,
       counters: () => ({ read, close }),
       programs: () => programs(own),
       hung: () => () => new Set(),

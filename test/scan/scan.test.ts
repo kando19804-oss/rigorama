@@ -1,7 +1,7 @@
 import { hostname } from 'node:os'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ScanTarget } from '../../src/main/scan/interfaces'
-import type { ArpEntry } from '../../src/main/scan/windows'
+import type { ArpEntry } from '../../src/main/scan/command'
 
 /** 本物のネットワークには触れず、スキャン全体の進み方だけを確かめる。 */
 const fake = vi.hoisted(() => ({
@@ -35,7 +35,7 @@ vi.mock('../../src/main/scan/netbios', () => ({
     })
   }
 }))
-vi.mock('../../src/main/scan/windows', () => ({
+vi.mock('../../src/main/scan/commands', () => ({
   ping: (ip: string, _source: string, signal: AbortSignal) => {
     fake.pinged.push(ip)
     fake.pingSignal = signal

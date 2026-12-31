@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process'
 import { system32 } from '../system32'
+import { execute, type ArpEntry, type DefaultRoute } from './command'
 import { parseIpv4 } from './ipv4'
 import { formatMac } from './mac'
 
@@ -10,40 +10,8 @@ import { formatMac } from './mac'
 
 const IP = String.raw`(\d{1,3}(?:\.\d{1,3}){3})`
 
-/**
- * ping.exeなどは、応答がないだけでも失敗として終わるので、そのときの出力も返す。
- * signalで打ち切られたら、動いているコマンドもすぐに止める。
- */
-export function run(
-  command: string,
-  args: string[],
-  timeout: number,
-  signal?: AbortSignal
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      system32(command),
-      args,
-      { encoding: 'latin1', timeout, windowsHide: true, signal },
-      (error, stdout) => {
-        // 起動できなかったか、時間切れで止めた。途中までの出力は使わない
-        if (error && (typeof error.code === 'string' || error.killed)) reject(error)
-        else resolve(stdout)
-      }
-    )
-  })
-}
-
-export interface ArpEntry {
-  ip: string
-  mac: string
-}
-
-export interface DefaultRoute {
-  gateway: string
-  interfaceAddress: string
-  metric: number
-}
+export const run = (command: string, args: string[], timeout: number, signal?: AbortSignal): Promise<string> =>
+  execute(system32(command), args, timeout, signal)
 
 export function parseArpTable(output: string): ArpEntry[] {
   const row = new RegExp(String.raw`^\s*${IP}\s+((?:[0-9a-f]{2}-){5}[0-9a-f]{2})\s`, 'i')

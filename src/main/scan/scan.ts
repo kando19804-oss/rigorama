@@ -2,6 +2,8 @@ import { Resolver } from 'node:dns/promises'
 import { hostname, networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { FoundBy, ScannedDevice, ScanResult } from '../../shared/scan-result'
+import type { ArpEntry } from './command'
+import { ping, readArpTable, readDefaultRoutes } from './commands'
 import { listTargets, type ScanTarget } from './interfaces'
 import { formatIpv4, formatRange, hostsIn, inRange, parseIpv4, type Ipv4Range } from './ipv4'
 import type { VendorLookup } from './mac'
@@ -10,7 +12,6 @@ import { mergeFindings, type Sighting } from './merge'
 import { NetbiosClient } from './netbios'
 import { SsdpClient } from './ssdp'
 import { cleanText } from './text'
-import { ping, readArpTable, readDefaultRoutes, type ArpEntry } from './windows'
 
 const PING_CONCURRENCY = 32
 /** pingの間に、ARPテーブルを読み直す間隔(ミリ秒)。 */

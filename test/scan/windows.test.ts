@@ -77,7 +77,7 @@ describe('pingの出力', () => {
   })
 })
 
-describe('コマンドの実行', () => {
+describe.runIf(process.platform === 'win32')('Windowsのコマンドの実行', () => {
   it('時間切れで止めたら、途中までの出力を使わずに失敗とする', async () => {
     await expect(run('ping.exe', ['-n', '20', '127.0.0.1'], 300)).rejects.toThrow()
   })

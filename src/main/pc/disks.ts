@@ -10,7 +10,7 @@ import {
   UNKNOWN_HEALTH,
   type HealthReading
 } from './disk-data'
-import { openDiskIo, type DiskDevice, type DiskIo } from './disk-io'
+import type { DiskDevice, DiskIo } from './disk-io'
 
 /** detail=温度と空きも読む(窓が見えている間)。health=健康状態だけを読む。 */
 export type WatchMode = 'detail' | 'health'
@@ -56,7 +56,8 @@ const nvmeQuery = (id: number): Buffer => {
   return propertyQuery(id, extra)
 }
 
-interface DiskState {
+/** 1台のディスクについて、覚えておくこと。 */
+export interface DiskState {
   status: DiskStatus
   /** 健康状態を最後に読んだ時刻。0なら、次に読み直す。 */
   healthAt: number
@@ -68,7 +69,7 @@ interface DiskState {
   detailed: boolean
 }
 
-const BLANK: DiskStatus = {
+export const BLANK: DiskStatus = {
   model: null,
   kind: null,
   usb: false,
@@ -83,7 +84,28 @@ const BLANK: DiskStatus = {
 
 const diskName = (disk: number): string => `PhysicalDrive${disk}`
 
-const NO_LAYOUT: ReadonlyMap<string, number> = new Map()
+export const NO_LAYOUT: ReadonlyMap<string, number> = new Map()
+
+/** ディスクを読む口。OSごとに違う。 */
+export interface DiskReader {
+  /** つながっているディスクの番号と、ドライブ名。ディスクには触れない。 */
+  list(): { disks: number[]; drives: string[] }
+  /** ドライブの載っているディスクの番号。分からなければnull。 */
+  diskOf(drive: string): Promise<number | null>
+  /** drivesは、そのディスクに載っているドライブ名。detailedなら、温度と空きも読む。 */
+  read(
+    disk: number,
+    drives: readonly string[],
+    before: DiskState | undefined,
+    detailed: boolean
+  ): Promise<DiskState>
+}
+
+export const openWindowsDisks = (io: DiskIo): DiskReader => ({
+  list: () => io.list(),
+  diskOf: (drive) => diskOf(io, drive),
+  read: (disk, drives, before, detailed) => readDisk(io, diskName(disk), drives, before, detailed)
+})
 
 const NO_REPLY: unique symbol = Symbol('返事がない')
 /** 前に尋ねた分の返事を、まだ待っている。 */
@@ -99,7 +121,7 @@ export interface DiskUpdate {
 
 /** このPCのディスクの、空き、温度、健康状態を見張り、変わったら知らせる。 */
 export class DiskMonitor {
-  private io: DiskIo | null = null
+  private io: DiskReader | null = null
   private mode: WatchMode | null = null
   /** 1度でも読み始めたか。 */
   private polled = false
@@ -115,8 +137,9 @@ export class DiskMonitor {
 
   constructor(
     private readonly onChange: (update: DiskUpdate) => void,
-    private readonly openIo: () => DiskIo = openDiskIo,
-    private readonly systemDrive = process.env.SystemDrive ?? 'C:'
+    private readonly openIo: () => DiskReader,
+    /** OSの入っているドライブの名前。最初に出す。 */
+    private readonly systemDrive: string
   ) {}
 
   /** 見張りを始めるか、読み方を変える。firstWaitは、初めて読むまでの時間(ミリ秒)。 */
@@ -200,12 +223,12 @@ export class DiskMonitor {
   }
 
   /** ドライブがどのディスクにあるかを調べる。答えないドライブは、前に調べた結果を使う。 */
-  private async locate(io: DiskIo, drives: readonly string[]): Promise<void> {
+  private async locate(io: DiskReader, drives: readonly string[]): Promise<void> {
     for (const drive of this.places.keys()) if (!drives.includes(drive)) this.places.delete(drive)
     this.locating++
     await Promise.all(
       drives.map(async (drive) => {
-        const disk = await this.limited(drive, () => diskOf(io, drive))
+        const disk = await this.limited(drive, () => io.diskOf(drive))
         if (typeof disk !== 'symbol') this.places.set(drive, disk)
       })
     )
@@ -216,13 +239,11 @@ export class DiskMonitor {
     return [...this.places].filter(([, on]) => on === disk).map(([drive]) => drive).sort()
   }
 
-  private async update(io: DiskIo, disk: number): Promise<void> {
+  private async update(io: DiskReader, disk: number): Promise<void> {
     const name = diskName(disk)
     const detailed = this.mode === 'detail'
     const before = this.states.get(disk)
-    const next = await this.limited(name, () =>
-      readDisk(io, name, this.drivesOn(disk), before, detailed)
-    )
+    const next = await this.limited(name, () => io.read(disk, this.drivesOn(disk), before, detailed))
     if (next === STILL_WAITING) return // 前に尋ねた側が、返事か時間切れを受け取る
     // 健康状態だけを読んでいる間に窓が開いた。温度と空きも読み直す
     if (next !== NO_REPLY && !detailed && this.mode === 'detail') return this.update(io, disk)
@@ -343,24 +364,11 @@ async function readDisk(
     if (volumes.some((v) => (known?.layout.get(v.drive) ?? v.total) !== v.total)) known = undefined
     const layout = new Map([...(known?.layout ?? []), ...volumes.map((v) => [v.drive, v.total] as const)])
     const heat = detailed ? parseTemperature(await property(PROPERTY.temperature, 512)) : null
-    const now = Date.now()
     // 読めていたものが読めなくなったら、壊れたのかもしれないので、すぐに確かめる
     const failing = !identity || (heat === null && known !== undefined && known.status.temperature !== null)
-    // PCの時計が戻されることもあるので、ずれの向きは問わない
-    const old = !known?.status.health || Math.abs(now - known.healthAt) >= HEALTH_INTERVAL
-    const due = !detailed || old || failing
-    let reading: Pick<DiskStatus, keyof HealthReading> = known?.status ?? BLANK
-    let healthAt = known?.healthAt ?? 0
-    if (due) {
-      const fresh = await readHealth(device, kind)
-      // 壊れかけると、詳しい値を読めなくなることがある。前に出した注意や異常は消さず、次も尋ねる
-      const lost = isWarned(known) && !canClear(fresh, known!.status.problem)
-      // たまたま読めなかっただけかもしれないので、前より分からなくなったら、次も尋ねる
-      const vaguer = detail(fresh.health) < detail(known?.status.health ?? null)
-      if (!lost) reading = fresh
-      healthAt = lost || vaguer ? 0 : now
-    }
-    const { health, problem, life } = reading
+    const { health, problem, life, healthAt } = await renewHealth(known, !detailed || failing, () =>
+      readHealth(device, kind)
+    )
     const status: DiskStatus = {
       ...base,
       kind: life === null ? kind : 'SSD', // 寿命を読めるのはNVMeのSSDだけ
@@ -375,6 +383,26 @@ async function readDisk(
   } finally {
     device.close()
   }
+}
+
+/** 健康状態を読む時期になったか、hurryなら読み直す。そうでなければ、前の結果を使う。 */
+export async function renewHealth(
+  known: DiskState | undefined,
+  hurry: boolean,
+  read: () => Promise<HealthReading>
+): Promise<Pick<DiskStatus, keyof HealthReading> & Pick<DiskState, 'healthAt'>> {
+  const now = Date.now()
+  const { health, problem, life } = known?.status ?? BLANK
+  const before = { health, problem, life, healthAt: known?.healthAt ?? 0 }
+  // PCの時計が戻されることもあるので、ずれの向きは問わない
+  const old = !health || Math.abs(now - before.healthAt) >= HEALTH_INTERVAL
+  if (!hurry && !old) return before
+  const fresh = await read()
+  // 壊れかけると、詳しい値を読めなくなることがある。前に出した注意や異常は消さず、次も尋ねる
+  const lost = isWarned(known) && !canClear(fresh, problem)
+  // たまたま読めなかっただけかもしれないので、前より分からなくなったら、次も尋ねる
+  const vaguer = detail(fresh.health) < detail(health)
+  return { ...(lost ? before : fresh), healthAt: lost || vaguer ? 0 : now }
 }
 
 async function readHealth(device: DiskDevice, kind: DiskStatus['kind']): Promise<HealthReading> {
@@ -405,7 +433,7 @@ const detail = (health: DiskHealth | null): number =>
   health === null || health === 'unknown' ? 0 : health === 'no-warning' ? 1 : 2
 
 /** 返事がないディスク。壊れかけているかもしれないので、前に出した注意や異常は消さない。 */
-function unresponsive(before: DiskState | undefined): DiskState {
+export function unresponsive(before: DiskState | undefined): DiskState {
   const { model, kind, usb, health, problem } = before?.status ?? BLANK
   const status: DiskStatus = {
     ...BLANK,

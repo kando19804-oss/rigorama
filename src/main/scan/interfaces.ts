@@ -1,7 +1,7 @@
 import type { NetworkInterfaceInfo } from 'node:os'
 import { hostsIn, isPrivate, parseIpv4, rangeOf, scanRange, type Ipv4Range } from './ipv4'
 import { formatMac } from './mac'
-import type { DefaultRoute } from './windows'
+import type { DefaultRoute } from './command'
 
 /** スキャンできるネットワーク。このPCが直接つながっているものだけ。 */
 export interface ScanTarget {

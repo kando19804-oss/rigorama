@@ -1,8 +1,8 @@
-import { join } from 'node:path'
 import { Menu, Tray } from 'electron'
 import { APP_NAME } from '../shared/app'
-import { worstHealth, type DiskHealth, type DiskStatus } from '../shared/disk'
+import { worstHealth, type DiskStatus } from '../shared/disk'
 import { healthSummary } from './disk-alerts'
+import type { System } from './system'
 
 interface Actions {
   open(): void
@@ -10,7 +10,7 @@ interface Actions {
   quit(): void
 }
 
-/** 通知領域(タスクバーの右下)のアイコン。 */
+/** 通知領域(タスクバーの右下)か、メニューバーのアイコン。 */
 export class TrayIcon {
   private readonly tray: Tray
   private state = '読み取り中'
@@ -18,16 +18,17 @@ export class TrayIcon {
 
   constructor(
     private readonly folder: string,
+    private readonly look: System['tray'],
     private readonly actions: Actions
   ) {
-    this.tray = new Tray(this.image(null))
-    this.tray.on('click', actions.open)
+    this.tray = new Tray(look.image(folder, null))
+    if (look.opensOnClick) this.tray.on('click', actions.open)
     this.show()
   }
 
   update(disks: readonly DiskStatus[]): void {
     if (this.tray.isDestroyed()) return // 終わる途中でも、読み取りの結果は届く
-    this.tray.setImage(this.image(worstHealth(disks)))
+    this.tray.setImage(this.look.image(this.folder, worstHealth(disks)))
     this.state = healthSummary(disks)
     this.show()
   }
@@ -42,11 +43,6 @@ export class TrayIcon {
   /** 消さずに終わると、マウスを重ねるまでアイコンが残る。 */
   destroy(): void {
     this.tray.destroy()
-  }
-
-  private image(health: DiskHealth | null): string {
-    const mark = health === 'caution' || health === 'bad' ? `-${health}` : ''
-    return join(this.folder, `tray${mark}.ico`)
   }
 
   private show(): void {

@@ -24,7 +24,7 @@ const BROWSERS = new Set([
 ])
 
 /** Windowsがメモリを管理するためのもので、アプリではない。 */
-const NOT_PROGRAMS = new Set(['idle', 'memory compression', 'registry', 'secure system'])
+const NOT_PROGRAMS: ReadonlySet<string> = new Set(['idle', 'memory compression', 'registry', 'secure system'])
 
 /** ゲームと同じフォルダーに入る、ゲームではないもの。ゲームを配るソフトの本体と、チート対策。 */
 const NOT_GAMES = new Set([
@@ -42,12 +42,24 @@ const CRASH_REPORTER = /crash[ _-]?(report|handler|pad|sender)/i
 /** Steamで買える、ゲームではないもの。 */
 const APP_FOLDERS = new Set(['wallpaper_engine', 'steamvr', 'soundpad', 'obs studio', 'blender'])
 
+/** 名前や場所の読み解き方。OSごとに違う。 */
+export interface ProcessRules {
+  /** アプリではないので、数えないもの。小文字で書く。 */
+  readonly ignored: ReadonlySet<string>
+  /** 名前と、実行ファイルの場所から決める種類。場所が分からず、決められなければnull。 */
+  kindOf(name: string, path: string | null): Creature | null
+  /** 実行ファイルの場所が、そのプロセスのものか。 */
+  isProgram(path: string, process: { name: string; pid: number }): boolean
+  /** このPCのディスクにあるか。drivesは、今つながっているドライブ名。 */
+  isLocal(path: string, drives: ReadonlySet<string>): boolean
+}
+
 /** 「chrome:1234」のような形を、名前と番号に分ける。名前の中に「:」があってもよい。 */
-export function parseInstance(instance: string): { name: string; pid: number } | null {
+export function parseInstance(instance: string, ignored = NOT_PROGRAMS): { name: string; pid: number } | null {
   const match = /^(.+):(\d+)$/s.exec(instance)
   if (!match) return null // 全体の合計(_Total)には、番号が付かない
   const [, name, pid] = match as unknown as [string, string, string]
-  return NOT_PROGRAMS.has(name.toLowerCase()) ? null : { name, pid: Number(pid) }
+  return ignored.has(name.toLowerCase()) ? null : { name, pid: Number(pid) }
 }
 
 /** 名前と、実行ファイルの場所から決める。場所が分からなければnullを返す。推測でゲームとはしない。 */
@@ -81,6 +93,14 @@ export function isProgram(path: string, { name, pid }: { name: string; pid: numb
   return `${name}:${pid}`.length >= MAX_INSTANCE ? file.startsWith(plain(name)) : file === plain(name)
 }
 
+export const WINDOWS_RULES: ProcessRules = {
+  ignored: NOT_PROGRAMS,
+  kindOf: (name, path) => creatureOf(name, path),
+  isProgram,
+  // 共有フォルダーやネットワークドライブのファイルは、読むだけで通信が起きる
+  isLocal: (path, drives) => /^[A-Z]:\\/i.test(path) && drives.has(path.slice(0, 2).toUpperCase())
+}
+
 interface Known {
   id: number
   name: string
@@ -100,7 +120,10 @@ export class ProcessTracker {
   private known = new Map<string, Known>()
   private last = 0
 
-  constructor(private readonly pathOf: (pid: number) => string | null) {}
+  constructor(
+    private readonly pathOf: (pid: number) => string | null,
+    private readonly rules: ProcessRules = WINDOWS_RULES
+  ) {}
 
   /** hungは、固まっているプロセスの番号。 */
   update({ memory, cpu }: ProcessReading, hung: ReadonlySet<number> = new Set()): ProcessStatus[] {
@@ -110,13 +133,13 @@ export class ProcessTracker {
     let arrived = false
     const found: [Known, string, number][] = []
     for (const { name: instance, value } of memory) {
-      const parsed = parseInstance(instance)
+      const parsed = parseInstance(instance, this.rules.ignored)
       if (!parsed) continue
       // 番号は使い回されるので、名前も同じときだけ、同じプロセスとする
       let entry = before.get(instance)
       if (!entry) {
         const path = this.pathOf(parsed.pid)
-        const kind = creatureOf(parsed.name, path && isProgram(path, parsed) ? path : null)
+        const kind = this.rules.kindOf(parsed.name, path && this.rules.isProgram(path, parsed) ? path : null)
         entry = { id: ++this.last, ...parsed, kind: kind ?? 'shrimp', blind: kind === null }
         arrived = true
       }
@@ -191,6 +214,7 @@ const findNothing = (): ReadonlySet<number> => new Set()
 
 /** 値の読み取り口。テストでは差し替える。 */
 export interface ProcessSources {
+  readonly rules: ProcessRules
   counters(): Pick<ProcessCounters, 'read' | 'close'>
   programs(): Programs
   /** 固まっているプロセスの番号を調べる口。 */
@@ -212,6 +236,7 @@ export const processSources = (
   localDrives: ProcessSources['localDrives'],
   ownPids: ProcessSources['ownPids']
 ): ProcessSources => ({
+  rules: WINDOWS_RULES,
   counters: () => new ProcessCounters(),
   programs: openPrograms,
   hung: openHungFinder,
@@ -292,7 +317,7 @@ export class ProcessMonitor {
     if (this.findHung === findNothing) this.findHung = null // 前に失敗していても、開くたびに試す
     try {
       const programs = (this.programs ??= this.sources.programs())
-      this.tracker = new ProcessTracker((pid) => programs.pathOf(pid))
+      this.tracker = new ProcessTracker((pid) => programs.pathOf(pid), this.sources.rules)
       this.counters = this.sources.counters()
     } catch (error) {
       console.warn('プロセスを読めない:', error instanceof Error ? error.message : error)
@@ -334,10 +359,8 @@ export class ProcessMonitor {
     if (!programs || !chosen.length) throw new Error('選んだプロセスがない')
 
     const services = programs.services()
+    const { rules } = this.sources
     const drives = new Set(this.sources.localDrives())
-    // 共有フォルダーやネットワークドライブのファイルは、読むだけで通信が起きる
-    const isLocal = (path: string): boolean =>
-      /^[A-Z]:\\/i.test(path) && drives.has(path.slice(0, 2).toUpperCase())
     const paths = new Map<string, string>()
     for (const program of chosen) {
       const { pid } = program
@@ -348,8 +371,8 @@ export class ProcessMonitor {
       ]
       for (const candidate of candidates) {
         const path = candidate()
-        if (!path || !isProgram(path, program)) continue
-        if (isLocal(path)) paths.set(path.toLowerCase(), path)
+        if (!path || !rules.isProgram(path, program)) continue
+        if (rules.isLocal(path, drives)) paths.set(path.toLowerCase(), path)
         break
       }
     }
