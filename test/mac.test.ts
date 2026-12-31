@@ -86,11 +86,11 @@ describe('IPアドレスが変わった機器', () => {
       return session
     }
     const others = [device('10.0.0.6'), device('10.0.0.7'), device('10.0.0.8')]
-    scan(device('10.0.0.5', 'phone.local'), ...others).edit('ip:10.0.0.5', { name: '父のスマホ' })
+    scan(device('10.0.0.5', 'dads-phone.local'), ...others).edit('ip:10.0.0.5', { name: '父のスマホ' })
     const seat = stored.seats['ip:10.0.0.5']
     expect(seat).toBeDefined()
 
-    const moved = scan(...others, device('10.0.0.20', 'phone.local'), device('10.0.0.5', 'guest.local'))
+    const moved = scan(...others, device('10.0.0.20', 'dads-phone.local'), device('10.0.0.5', 'guest.local'))
     const nameOf = (id: string) => moved.model.nodes.find((n) => n.device.id === id)!.device.name
     expect(nameOf('ip:10.0.0.20')).toBe('父のスマホ')
     expect(nameOf('ip:10.0.0.5')).not.toBe('父のスマホ')
